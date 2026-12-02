@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {appendOcrText,clipboardImage,ocrMaxBytes,recognizeImage,validateOcrImage} from '../src/english-ocr.ts';
+import {normalizeOcrPixels,ocrDimensions} from '../src/ocr/preprocess.ts';
 
 test('image pastes are detected without intercepting ordinary text or HTML pastes',()=>{
   const image=new File(['png'],'clip.png',{type:'image/png'});
@@ -33,7 +34,22 @@ test('OCR reports bounded progress, resolves real worker text and releases the w
   const fake=fakeWorker(),progress:number[]=[];const image=new Blob(['synthetic']);
   const job=recognizeImage(image,value=>progress.push(value),()=>fake.worker);
   assert.deepEqual(fake.sent,[{image}]);fake.emit({type:'progress',progress:1.5});fake.emit({type:'result',text:'  hello\nworld  '});
-  assert.equal(await job.promise,'hello\nworld');assert.deepEqual(progress,[1]);assert.equal(fake.stopped(),1);
+  assert.deepEqual(await job.promise,{text:'hello\nworld',confidence:null});assert.deepEqual(progress,[1]);assert.equal(fake.stopped(),1);
+});
+
+test('local recognition exposes low confidence instead of presenting it as reliable text',async()=>{
+  const fake=fakeWorker(),job=recognizeImage(new Blob(['image']),()=>{},()=>fake.worker);
+  fake.emit({type:'result',text:'uncertain',confidence:22});assert.deepEqual(await job.promise,{text:'uncertain',confidence:22});
+});
+
+test('photo normalization removes shadows while keeping ink and transparent backgrounds',()=>{
+  const width=128,height=64,pixels=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){const i=(y*width+x)*4;pixels.fill(x<64?100:200,i,i+3);pixels[i+3]=255;}
+  pixels[0]=pixels[1]=pixels[2]=10;pixels[4]=pixels[5]=pixels[6]=0;pixels[7]=0;
+  normalizeOcrPixels(pixels,width,height);
+  assert.ok(pixels[0]<30);assert.equal(pixels[4],255);assert.ok(pixels[(32*width+32)*4]>235);assert.equal(pixels[3],255);
+  assert.deepEqual(ocrDimensions(500,800),{width:1000,height:1600});
+  const size=ocrDimensions(4000,5000);assert.ok(size.width*size.height<=6_000_000);assert.equal(size.height,2200);
 });
 
 test('cancellation rejects immediately and late worker messages cannot restore results',async()=>{

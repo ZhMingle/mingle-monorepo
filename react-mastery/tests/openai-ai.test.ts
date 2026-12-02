@@ -34,3 +34,11 @@ test('cloud AI reports refusals and provider errors without returning provider d
     });
   }
 });
+
+test('configured vision providers receive the actual image without storing the response',async()=>{
+  await requestOpenAI(settings,'Transcribe this',schema,async(_url,init)=>{
+    const body=JSON.parse(String(init?.body));assert.equal(body.store,false);
+    assert.deepEqual(body.input,[{role:'user',content:[{type:'input_text',text:'Transcribe this'},{type:'input_image',image_url:'data:image/jpeg;base64,bytes',detail:'high'}]}]);
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'{}'}]}]});
+  },[{mimeType:'image/jpeg',data:'bytes'}]);
+});

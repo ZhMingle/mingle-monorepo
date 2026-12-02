@@ -2,6 +2,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {KokoroTTS} from 'kokoro-js';
+import {validSpeechVoice} from '../shared/english-audio.ts';
 const require=createRequire(import.meta.url);
 const transformers=await import(pathToFileURL(createRequire(require.resolve('kokoro-js')).resolve('@huggingface/transformers').replace(/\.cjs$/,'.mjs')).href);
 transformers.env.cacheDir=fileURLToPath(new URL('../data/speech-models/',import.meta.url));
@@ -12,7 +13,7 @@ export function loadSpeech(){
   }}).catch(error=>{loading=undefined;throw error;});
 }
 export async function generateSpeech(text,voice='af_heart'){
-  if(typeof text!=='string'||!text.trim()||text.length>300||!['af_heart','bf_emma'].includes(voice))throw new Error('Invalid speech request.');
+  if(typeof text!=='string'||!text.trim()||text.length>300||!validSpeechVoice(voice))throw new Error('Invalid speech request.');
   const model=await loadSpeech();
   const audio=await model.generate(text,{voice,speed:1});
   const samples=audio.audio;

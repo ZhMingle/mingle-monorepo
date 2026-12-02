@@ -2,8 +2,8 @@ import {createEnglishSpeaker} from './english-speech.ts';
 import type {SpeechClip} from '../shared/english-audio.ts';
 
 export type PlaybackPhase='idle'|'loading'|'speaking'|'ready'|'done'|'error';
-export type PlaybackState={key:string|null;label:string;phase:PlaybackPhase;cardId?:string;part?:SpeechSelection['part'];iteration?:number;repetitions?:number;failure?:'request'|'audio'|'timeout'|'unsupported';error?:string};
-export type SpeechSelection={key:string;text:string;label?:string;cardId?:string;part:'term'|'example'|'preview'|'reminder';index?:number;reminderId?:string;iteration?:number;repetitions?:number};
+export type PlaybackState={key:string|null;label:string;phase:PlaybackPhase;cardId?:string;part?:SpeechSelection['part'];index?:number;iteration?:number;repetitions?:number;iterationComplete?:boolean;voice?:string;failure?:'request'|'audio'|'timeout'|'unsupported';error?:string};
+export type SpeechSelection={key:string;text:string;label?:string;cardId?:string;part:'term'|'example'|'preview'|'reminder';index?:number;reminderId?:string;iteration?:number;repetitions?:number;iterationComplete?:boolean;voice?:string};
 type SpeechOptions={engine:'neural'|'browser';voice:string;rate:number};
 type AudioPort=Pick<HTMLAudioElement,'src'|'playbackRate'|'play'|'pause'|'onplaying'|'onwaiting'|'onended'|'onerror'|'onpause'>;
 export const idlePlayback:PlaybackState={key:null,label:'',phase:'idle'};
@@ -44,8 +44,9 @@ export function createEnglishPlayback({loadClip,prepare,createAudio,synth,create
     }catch{fail(ticket,'audio');}
   }
   async function start(selection:SpeechSelection,options:SpeechOptions){
+    options={...options,voice:selection.voice??options.voice};
     cancel();last={selection:{...selection},options:{...options}};const ticket=generation;
-    publish({key:selection.key,label:selection.label??selection.text,cardId:selection.cardId,part:selection.part,iteration:selection.iteration,repetitions:selection.repetitions,phase:'loading'});
+    publish({key:selection.key,label:selection.label??selection.text,cardId:selection.cardId,part:selection.part,index:selection.index,iteration:selection.iteration,repetitions:selection.repetitions,iterationComplete:selection.iterationComplete,voice:options.voice,phase:'loading'});
     const pending=new AbortController();request=pending;
     try{
       if(selection.part==='reminder'&&!selection.reminderId){

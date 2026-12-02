@@ -1,4 +1,4 @@
-import { englishBatchInput, englishInput, englishTermKey, needsEnglishPlan, type EnglishLookupItem } from '../shared/english.ts';
+import { englishBatchInput, englishInput, englishTermKey, isEnglishSentence, needsEnglishPlan, type EnglishLookupItem } from '../shared/english.ts';
 import { runStructured } from './coach.ts';
 
 const planSchema = {
@@ -14,9 +14,11 @@ const planSchema = {
   required: ['groups'],
 };
 
-export async function planEnglishCards(value: unknown, run: typeof runStructured = runStructured): Promise<EnglishLookupItem[]> {
+export async function planEnglishCards(value: unknown, run: typeof runStructured = runStructured,mode:unknown='auto'): Promise<EnglishLookupItem[]> {
   if (typeof value !== 'string') throw new Error('请输入要整理的英语内容。');
-  const items = englishBatchInput(value);
+  if(mode!=='auto'&&mode!=='passage')throw new Error('无效的输入整理方式。');
+  const items = englishBatchInput(value,'',mode);
+  if(mode==='passage'||items.length===1&&isEnglishSentence(items[0].query))return items;
   if (!needsEnglishPlan(items)) return items;
   const candidates = new Map(items.map((item,index) => [index,item.query] as const));
 
@@ -36,7 +38,8 @@ Numbered notes: ${JSON.stringify([...candidates])}`, planSchema);
   for(const [index,source] of candidates){
     const remaining=pieces.filter(piece=>piece.index===index).sort((a,b)=>b.text.length-a.text.length);
     if(!remaining.length||remaining.length===1&&remaining[0].text!==source)throw invalid();
-    if(items[index].comparison&&remaining.length!==1)throw invalid();
+    if((items[index].comparison||isEnglishSentence(source))&&remaining.length!==1)throw invalid();
+    if(isEnglishSentence(source)&&groups[remaining[0].card].length!==1)throw invalid();
     let offset=0;
     while(offset<source.length){
       const match=remaining.findIndex(piece=>source.startsWith(piece.text,offset));

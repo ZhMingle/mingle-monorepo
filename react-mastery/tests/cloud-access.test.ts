@@ -7,7 +7,7 @@ test('cloud startup fails closed and local startup stays on loopback',()=>{
   for(const change of [{PUBLIC_ORIGIN:'http://example.com'},{PUBLIC_ORIGIN:'https://example.com/path'},{CLARITY_PROXY_KEY:'short'}])assert.throws(()=>cloudSettings({...env,...change}));
 });
 test('direct cloud assets and data require the gateway key, which cannot authorize bridge or migration',()=>{
-  for(const path of ['/','/assets/app.js','/api/bootstrap','/api/export','/api/study/answer','/api/english/speech','/api/english/speech/audio/'+ 'a'.repeat(64)]){
+  for(const path of ['/','/assets/app.js','/api/bootstrap','/api/export','/api/study/answer','/api/english/ocr','/api/english/speech','/api/english/speech/audio/'+ 'a'.repeat(64)]){
     assert.equal(cloudAuthorized({headers:{}},path,env),false);
     assert.equal(cloudAuthorized({headers:{'x-clarity-proxy-key':'wrong'}},path,env),false);
     assert.equal(cloudAuthorized({headers:{'x-clarity-proxy-key':env.CLARITY_PROXY_KEY}},path,env),true);

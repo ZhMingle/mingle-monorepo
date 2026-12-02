@@ -19,7 +19,8 @@ export function validateEnglishWordFormation(raw:unknown):EnglishWordFormation{
   if(!value||englishWordFormationFields.some(key=>typeof value[key]!=='string'||value[key].length>300))throw new Error('AI 返回的词源或构词信息不完整，请重试。');
   return Object.fromEntries(englishWordFormationFields.map(key=>[key,value[key]!.trim()])) as EnglishWordFormation;
 }
-export type EnglishSource={input:string;english:string;chinese:string;note:string};
+export type SourceVocabulary={term:string;meaning:string;usage:string};
+export type EnglishSource={input:string;english:string;chinese:string;note:string;vocabulary?:SourceVocabulary[];vocabularyVersion?:number};
 export type EnglishLookupItem={query:string;context:string;comparison?:string[]};
 export function needsEnglishPlan(items:EnglishLookupItem[]){
   const candidates=items.filter(item=>!item.comparison);
@@ -30,10 +31,16 @@ export const englishTermKey=(term:string)=>term.normalize('NFKC').trim().replace
 export const englishTitle=(card:EnglishPoint)=>card.chunk?.english??card.term;
 export const englishMeaning=(card:EnglishPoint)=>card.chunk?.chinese??card.meaning;
 export const englishExampleKey=(sentence:string)=>englishTermKey(sentence).replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[.!?…]+["')]*$/,'').trim();
+export function isEnglishSentence(value:string){
+  if(/\s\/\s/.test(value)&&!/[.!?]["'’”)]?\s*$/.test(value))return false;
+  const words=value.match(/[A-Za-z]+(?:['’][a-z]+)?/g)??[];
+  return words.length>=4&&(/\b(?:I|you|we|they|he|she|it|this|that|there)\b[\s\S]*\b(?:am|is|are|was|were|be|been|have|has|had|do|does|did|can|could|will|would|should|need|needs|want|wanted|think|thought|look|looks|don't|doesn't|it's|I'm)\b/i.test(value)||/\b(?:it's|that's|I'm|you're|we're|they're|he's|she's)\b/i.test(value)||/[.!?]["'’”)]?\s*$/.test(value));
+}
 export const englishPartsOfSpeech=['n.','v.','adj.','adv.','prep.','conj.','pron.','det.','interj.','phr.'];
 export function validateEnglishChunk(raw:unknown){
   const value=raw as EnglishPoint;
-  if(!value||!englishPartsOfSpeech.includes(value.partOfSpeech??'')||!value.chunk||typeof value.chunk.english!=='string'||value.chunk.english.length>160||!value.chunk.english.trim().includes(' ')||typeof value.chunk.chinese!=='string'||!value.chunk.chinese.trim()||value.chunk.chinese.length>160)throw new Error('AI 返回的词性或常用语块不完整，请重试。');
+  const reaction=value?.partOfSpeech==='interj.'&&value.chunk&&typeof value.chunk.english==='string'&&englishExampleKey(value.chunk.english)===englishExampleKey(value.term);
+  if(!value||!englishPartsOfSpeech.includes(value.partOfSpeech??'')||!value.chunk||typeof value.chunk.english!=='string'||value.chunk.english.length>160||(!value.chunk.english.trim().includes(' ')&&!reaction)||typeof value.chunk.chinese!=='string'||!value.chunk.chinese.trim()||value.chunk.chinese.length>160)throw new Error('AI 返回的词性或常用语块不完整，请重试。');
   return {partOfSpeech:value.partOfSpeech!,chunk:{english:value.chunk.english.trim(),chinese:value.chunk.chinese.trim()}};
 }
 export const englishMemorySchema={type:'object',additionalProperties:false,properties:{association:{type:'string',minLength:1,maxLength:300},sound:{type:'string',maxLength:300},parts:{type:'string',maxLength:300}},required:['association','sound','parts']};
@@ -69,9 +76,11 @@ function batchLine(line:string):string[]{
   });
 }
 
-export function englishBatchInput(value:string,context=''){
+export function englishBatchInput(value:string,context='',mode:'auto'|'passage'='auto'){
   if(value.length>10000)throw new Error('一次输入最多 10000 个字符。');
-  const queries=value.split(/\r?\n/).flatMap(batchLine).map(query=>query.trim()).filter(Boolean);
+  const lines=value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+  const dialogue=lines.length>1&&value.length<=300&&lines.some(isEnglishSentence)&&lines.every(line=>isEnglishSentence(line)||/^(?:really[!?]|oh\b|yeah\b|well\b|and\b|but\b|case\b|the\b)/i.test(line)||/\/$/.test(line));
+  const queries=mode==='passage'||dialogue?[value.trim().replace(/\s+/g,' ')]:lines.flatMap(line=>isEnglishSentence(line)&&!comparisonTerms(line.split(/[;；]/,1)[0])?[line]:batchLine(line));
   if(!queries.length)throw new Error('请输入单词或表达，每行一个，或用分号分隔。');
   const unique=new Map<string,EnglishLookupItem>();
   for(const query of queries){

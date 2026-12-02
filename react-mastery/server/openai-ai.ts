@@ -1,4 +1,5 @@
 import { writingStyle } from './writing-style.ts';
+import type {AiImage} from '../shared/ocr.ts';
 
 export function openAISettings(env = process.env) {
   const key = env.OPENAI_API_KEY?.trim();
@@ -6,7 +7,7 @@ export function openAISettings(env = process.env) {
   return key && model ? { key, model } : null;
 }
 
-export async function requestOpenAI<T>(settings: { key: string; model: string }, prompt: string, schema: unknown, send = fetch): Promise<T> {
+export async function requestOpenAI<T>(settings: { key: string; model: string }, prompt: string, schema: unknown, send = fetch,images:AiImage[]=[]): Promise<T> {
   const signal = AbortSignal.timeout(120_000);
   try {
     const response = await send('https://api.openai.com/v1/responses', {
@@ -15,7 +16,7 @@ export async function requestOpenAI<T>(settings: { key: string; model: string },
       body: JSON.stringify({
         model: settings.model,
         instructions: writingStyle,
-        input: prompt,
+        input: images.length?[{role:'user',content:[{type:'input_text',text:prompt},...images.map(image=>({type:'input_image',image_url:`data:${image.mimeType};base64,${image.data}`,detail:'high'}))]}]:prompt,
         store: false,
         text: { format: { type: 'json_schema', name: 'clarity_result', strict: true, schema } },
       }),

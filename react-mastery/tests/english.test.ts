@@ -18,6 +18,16 @@ test('batch inputs preserve phrases, normalize duplicates, and validate everythi
   assert.equal(englishBatchInput('x'.repeat(300))[0].query.length,300);
   assert.equal(englishBatchInput('take in; root','shared sentence')[1].context,'shared sentence');
 });
+
+test('subtitle wraps stay together and whole-passage mode never treats slashes as vocabulary separators',async()=>{
+  const wrapped="Really?\nOh, yeah.\nOh, well- in-that /\ncase, it's very gritty, and lumpy.\nAnd-as for /\nthe bread, need I say more?";
+  const intact=wrapped.replace(/\s+/g,' ');assert.deepEqual(englishBatchInput(wrapped).map(item=>item.query),[intact]);
+  const sentence="It's very gritty / and lumpy. As for the bread, need I say more?";
+  assert.equal(englishBatchInput(sentence,'','passage')[0].query,sentence);
+  const planned=await planEnglishCards(sentence,async()=>{throw Error('A sentence must not be sent to the list splitter');});assert.equal(planned.length,1);assert.equal(planned[0].query,sentence);
+  assert.deepEqual(englishBatchInput('root\nbranch\nstem').map(item=>item.query),['root','branch','stem']);
+  assert.equal((await planEnglishCards('one / two',async()=>{throw Error('Passage mode must bypass grouping');},'passage'))[0].query,'one / two');
+});
 test('batch members save independently, failed items retry and successes reuse saved cards',async()=>{
   const items=englishBatchInput('batch-stem; batch-failure; batch-root');
   let calls=0;
@@ -187,4 +197,13 @@ test('missing or invalid source translations cannot mutate existing cards',async
     await assert.rejects(lookupEnglish({query:'A new sentence about figure out.'},async<T>()=>({...structuredClone(point),...patch}) as T),/原句信息不完整/);
     assert.deepEqual(englishCards(),before);
   }
+});
+
+test('a sentence retains both difficult adjectives and contextual explanations without creating separate cards',async()=>{
+  const query="The soup is gritty and lumpy; as for the bread, need I say more?";
+  const sourceVocabulary=[{term:'gritty',meaning:'有砂砾感、吃起来沙沙的',usage:'这里形容汤的口感，不是坚毅。'},{term:'lumpy',meaning:'有结块的',usage:'形容汤里有不均匀的团块。'},{term:'as for',meaning:'至于、说到',usage:'用来转到另一个话题。'},{term:'need I say more',meaning:'还用我多说吗',usage:'反问，暗示不用再解释。'}];
+  const {card}=await lookupEnglish({query},async<T>()=>({...structuredClone(point),term:'gritty',inputKind:'sentence',sourceSentence:query,sourceTranslation:'汤吃起来沙沙的还有结块；至于面包，还用我多说吗？',sourceVocabulary}) as T);
+  assert.equal(card.sources?.[0].english,query);assert.deepEqual(card.sources?.[0].vocabulary,sourceVocabulary);
+  assert.equal(card.sources?.[0].vocabularyVersion,1);assert.ok(card.examples.some(example=>example.english===query));
+  const saved=await lookupEnglish({query},async()=>{throw Error('Completed vocabulary must be reused');});assert.equal(saved.card.id,card.id);
 });

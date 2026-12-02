@@ -10,6 +10,8 @@ import { AiQueue } from './ai-queue.ts';
 import { writingStyle } from './writing-style.ts';
 import {requestCloudAI,bridgeOnline} from './cloud-ai.ts';
 import {openAISettings,requestOpenAI} from './openai-ai.ts';
+import type {AiImage} from '../shared/ocr.ts';
+import {imageInput} from './ai-image.ts';
 
 export function aiConnection(){
   if(process.env.CLARITY_CLOUD==='1'&&openAISettings())return {available:true,provider:'OpenAI API',message:'Cloud AI is configured.'};
@@ -38,20 +40,24 @@ const schema = {
   }, required: ['scores', 'evidence', 'misconceptions', 'summary', 'followUp', 'nextStep']
 };
 const queue = new AiQueue();
-export async function runStructured<T>(prompt: string, outputSchema: unknown, priority:'interactive'|'translation'|'background'='interactive'): Promise<T> {
+export async function runStructured<T>(prompt: string, outputSchema: unknown, priority:'interactive'|'translation'|'background'='interactive',images:AiImage[]=[]): Promise<T> {
+  if(images.length>1)throw new Error('Only one image is supported.');
+  images=images.map(imageInput);
   return queue.run(async()=>{
   if(process.env.CLARITY_CLOUD==='1'){
     const settings=openAISettings();
-    return settings ? requestOpenAI<T>(settings,prompt,outputSchema) : requestCloudAI<T>(prompt,outputSchema,priority);
+    return settings ? requestOpenAI<T>(settings,prompt,outputSchema,fetch,images) : requestCloudAI<T>(prompt,outputSchema,priority,images);
   }
   const executable = findCodex();
   if (!executable) throw Object.assign(new Error('Codex was not found. Install it and sign in, or set CODEX_BIN. No AI score was generated.'), { status: 503 });
   const work = resolve(process.env.DATA_DIR ?? 'data', 'coach');
   const id = randomUUID(); const output = join(work, `${id}.json`); const schemaFile = join(work, `${id}.schema.json`);
+  const imageFile=join(work,`${id}.jpg`);
   try {
     await mkdir(work, { recursive: true }); await writeFile(schemaFile, JSON.stringify(outputSchema));
+    if(images.length)await writeFile(imageFile,Buffer.from(images[0].data,'base64'));
     await new Promise<void>((resolveRun, reject) => {
-      const child = spawn(executable, ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'shell_tool', '-c', 'mcp_servers={}', '-c', 'web_search="disabled"', '--output-schema', schemaFile, '--output-last-message', output, '--color', 'never', '-'], { cwd: work, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      const child = spawn(executable, ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only', '--disable', 'shell_tool', '-c', 'mcp_servers={}', '-c', 'web_search="disabled"', '--output-schema', schemaFile, '--output-last-message', output, '--color', 'never', ...(images.length?['--image',imageFile]:[]), '-'], { cwd: work, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
       let timedOut=false;
       const timeout = setTimeout(() => { timedOut=true;child.kill(); }, 150000);
       child.stdout.resume(); child.stderr.resume();
@@ -61,7 +67,7 @@ export async function runStructured<T>(prompt: string, outputSchema: unknown, pr
     });
     const raw = JSON.parse(await readFile(output, 'utf8'));
     return raw as T;
-  } finally { await Promise.all([rm(output, { force: true }),rm(schemaFile,{force:true})]); }
+  } finally { await Promise.all([rm(output, { force: true }),rm(schemaFile,{force:true}),rm(imageFile,{force:true})]); }
   },priority);
 }
 

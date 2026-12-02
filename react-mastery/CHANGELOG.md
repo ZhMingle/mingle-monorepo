@@ -1,3 +1,11 @@
+## 2026-12-02 — Handwriting recognition and contextual card listening
+
+- Add explicit AI image transcription through the existing connection while retaining browser-local printed-text OCR. Bound and re-encode image input, negotiate bridge image support, keep cloud image jobs in memory, clean local temporary files and preserve uncertainty and editable drafts.
+- Improve local photo preprocessing, layout retries and low-confidence feedback.
+- Read the chunk and all saved English examples in every review round; count and advance only after the final example. Add four supported British synthetic voices with optional rotation, without claiming regional dialects.
+- Cover image validation, private transient jobs, provider failures, preprocessing, example order and voice rotation.
+- Preserve complete sentences and wrapped dialogue, add an explicit whole-passage input mode, and retain contextual vocabulary summaries with each source. Validate vocabulary against the source and allow older source cards to be enriched without replacing their identity or examples.
+
 ## 2026-11-26 — Prepare choice answers with the exercise
 
 - Include stored choice feedback and reference explanations in exercise presentation preparation and both language caches before the learner answers or opens a reference.

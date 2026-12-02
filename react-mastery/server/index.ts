@@ -27,6 +27,8 @@ import {planEnglishCards} from './english-plan.ts';
 import {englishReminder} from './english-reminder.ts';
 import {enrichEnglish} from './english-enrichment.ts';
 import {englishAudio,speechAudio,speechRange,speechStatus,speechHeartbeat,claimSpeechJob,completeSpeechJob} from './english-audio.ts';
+import {transcribeImage} from './english-ocr.ts';
+import {visionBodyLimit} from '../shared/ocr.ts';
 import type { LearningSession, RunReport, SessionMode, Stage } from '../shared/types.ts';
 
 const port = Number(process.env.PORT ?? 4317);
@@ -65,8 +67,8 @@ const server = createServer(async (req, res) => {
       if(url.pathname==='/api/bridge/speech/heartbeat'){speechHeartbeat();send(res,200,{ok:true});return;}
       if(url.pathname==='/api/bridge/speech/claim'){send(res,200,{job:claimSpeechJob()});return;}
       if(url.pathname==='/api/bridge/speech/complete'){send(res,200,completeSpeechJob(input));return;}
-      if(url.pathname==='/api/bridge/heartbeat'){bridgeHeartbeat();send(res,200,{ok:true});return;}
-      if(url.pathname==='/api/bridge/claim'){send(res,200,{job:claimAIJob()});return;}
+      if(url.pathname==='/api/bridge/heartbeat'){bridgeHeartbeat(input);send(res,200,{ok:true});return;}
+      if(url.pathname==='/api/bridge/claim'){send(res,200,{job:claimAIJob(input)});return;}
       if(url.pathname==='/api/bridge/complete'){send(res,200,completeAIJob(input));return;}
       send(res,404,{error:'Unknown bridge action.'});return;
     }
@@ -92,12 +94,13 @@ const server = createServer(async (req, res) => {
       }
       if (req.method !== 'POST') { send(res, 404, { error: 'Not found' }); return; }
       if (!origins.has(req.headers.origin ?? '') || req.headers['x-clarity-request'] !== '1' || !req.headers['content-type']?.startsWith('application/json')) { send(res, 403, { error: 'Only requests from the local application are accepted' }); return; }
-      const input = await body(req);
+      const input = await body(req,url.pathname==='/api/english/ocr'?visionBodyLimit:100000);
+      if(url.pathname==='/api/english/ocr'){send(res,200,await transcribeImage(input));return;}
       if(url.pathname==='/api/english/speech'){send(res,200,await englishAudio(input));return;}
       if(url.pathname==='/api/english/reminder'){send(res,200,await englishReminder(input));return;}
       if(url.pathname==='/api/english/enrich'){send(res,200,await enrichEnglish(input));return;}
       if (url.pathname === '/api/topic-importance') { send(res, 200, await topicImportance(input)); return; }
-      if (url.pathname === '/api/english/plan') { send(res, 200, {items:await planEnglishCards(input.value)}); return; }
+      if (url.pathname === '/api/english/plan') { send(res, 200, {items:await planEnglishCards(input.value,undefined,input.mode??'auto')}); return; }
       if (url.pathname === '/api/english/lookup') { send(res, 200, await lookupEnglish(input)); return; }
       if (url.pathname === '/api/english/update') { send(res, 200, {card:updateEnglishCard(input)}); return; }
       if (url.pathname === '/api/english/delete') { send(res, 200, deleteEnglishCard(input)); return; }

@@ -107,3 +107,17 @@ test('automatic review advances only after three real endings and stops at the f
   for(let index=0;index<6;index++){assert.equal(player.getState().phase,'loading');assert.equal(player.getState().cardId,index<3?'a':'b');assert.equal(player.getState().iteration,index%3+1);media.audio.onplaying?.();t.mock.timers.tick(100);assert.equal(player.getState().phase,'speaking');media.audio.onended?.();t.mock.timers.tick(900);await flush();}
   assert.deepEqual(starts,['a:1','a:2','a:3','b:1','b:2','b:3']);assert.equal(player.getState().phase,'idle');player.dispose();
 });
+
+test('example endings finish a review round and each round uses its selected British voice',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});t.mock.method(Math,'random',()=>0);
+  let media=fakeAudio();const voices:string[]=[],started:string[]=[];
+  const player=createEnglishPlayback({loadClip:async(selection,voice)=>{voices.push(voice);started.push(selection.part);return clip;},createAudio:()=>{media=fakeAudio();return media.port;},createUtterance:()=>({}) as SpeechSynthesisUtterance,onChange(){}});
+  const cards=[{id:'a',term:'stem',examples:[{english:'The flower has a stem.'}]},{id:'b',term:'wave',examples:[]}] as EnglishCard[];
+  player.sequence(reviewQueue(cards,0,2,true,1,['bf_emma','bm_george']),options);await flush();
+  for(let i=0;i<4;i++){
+    assert.equal(player.getState().cardId,'a');assert.equal(player.getState().iterationComplete,i%2===1);
+    media.audio.onplaying?.();media.audio.onended?.();t.mock.timers.tick(900);await flush();
+  }
+  assert.equal(player.getState().cardId,'b');assert.deepEqual(started.slice(0,4),['term','example','term','example']);assert.deepEqual(voices.slice(0,4),['bf_emma','bf_emma','bm_george','bm_george']);
+  const late=media.audio.onended;player.stop();late?.();t.mock.timers.tick(1000);await flush();assert.equal(player.getState().phase,'idle');player.dispose();
+});

@@ -156,6 +156,16 @@ When reinstalling with a package manager that requires approval for build script
 
 ## Local AI connection
 
+### 图片识字与过卡片朗读
+
+输入区可选「整段原句」，把换行、字幕和段落作为一个整体保留；自动模式也保留可辨认的完整句子和对话。原句卡增加「完整原句与句中难词」，汇总句中的重要形容词、动词和表达，提供语境义及用法，不再只解释一个核心词。旧卡可点击「补全这句的难词」重新整理，保留原有编号、收藏和例句。
+
+选择或粘贴图片后，可选「AI 识别手写 / 照片」或「本地识别印刷体」。AI 仅在点击后发送所选图片，沿用已有 Codex 桥接与额度；无需新 API key。浏览器先缩放并重新编码 JPEG（最长边 2400 像素、最多 3 MB），去掉原图元数据。云端图片任务只保存在内存，结束后移除；本机临时图片在调用结束后删除。手写不清处保留 `[看不清]`，结果可修改，确认加入输入框后才参与卡片生成。失败显示连接或识别错误。纯本地 OCR 不上传图片，增加阴影校正、放大、布局重试及低置信度提示；仍不保证手写准确。
+
+「过卡片」每遍依次朗读语块及全部英文例句，最后一个例句结束才计数、自动换卡。自然语音支持 Emma、Isabella、George、Lewis 四种英式声线，可在过卡片中轮换，或关闭轮换沿用所选声音。这些是合成语音，不代表英国地区方言或真人含混口语；模型的声音说明见 [Kokoro voices](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md)。
+
+更新后运行 `Start.bat`，并确保本机桥接已重启以支持图片输入。Codex 图片输入使用官方 CLI 的 [`--image`](https://learn.chatgpt.com/docs/cli/reference)；登录凭据仍由本机 Codex 管理。
+
 Rise and this application are separate projects. Clarity discovers `codex.exe` through PATH or the desktop app installation under `%LOCALAPPDATA%\OpenAI\Codex\bin`. Set `CODEX_BIN` to a specific executable if necessary. A detected installation is not proof of a valid login; the first real assessment verifies the connection.
 
 For each assessment the server starts an ephemeral Codex CLI invocation with user configuration ignored, shell tools disabled, web search disabled, no MCP servers, and a read-only sandbox. The model receives the authored reference, submitted code/test report, rubric, and learner explanation. It returns schema-constrained feedback, which the server validates independently. Login credentials are managed by Codex and are never copied into browser code or this repository.

@@ -8,7 +8,7 @@ import {englishVoices,isNaturalVoice} from './english-speech.ts';
 import {createEnglishPlayback,idlePlayback,playbackKey} from './english-playback.ts';
 import type {PlaybackState} from './english-playback.ts';
 import EnglishAudioButton,{EnglishPlaybackNotice} from './EnglishAudioButton.tsx';
-import {speechVoices,type SpeechVoice,type SpeechClip} from '../shared/english-audio.ts';
+import {speechVoices,validSpeechVoice,type SpeechVoice,type SpeechClip} from '../shared/english-audio.ts';
 import EnglishCardDetail from './EnglishCardDetail.tsx';
 import EnglishCardWall from './EnglishCardWall.tsx';
 import EnglishReview from './EnglishReview.tsx';
@@ -53,6 +53,7 @@ export default function EnglishNotebook(){
     });
   }
   const [query,setQuery]=useState('');
+  const [inputMode,setInputMode]=useState<'auto'|'passage'>('auto');
   const [ocrImage,setOcrImage]=useState<File|null>(null);
   const queryRevision=useRef(0);
   function editQuery(value:string){queryRevision.current++;setQuery(value);}
@@ -75,7 +76,7 @@ export default function EnglishNotebook(){
   const player=useRef<ReturnType<typeof createEnglishPlayback>|null>(null);
   const mounted=useRef(true);
   const [speechEngine,setSpeechEngine]=useState<'neural'|'browser'>('neural');
-  const [neuralVoice,setNeuralVoice]=useState<SpeechVoice>(()=>{try{return localStorage.getItem('clarity.neuralVoice')==='bf_emma'?'bf_emma':'af_heart';}catch{return 'af_heart';}});
+  const [neuralVoice,setNeuralVoice]=useState<SpeechVoice>(()=>{try{const saved=localStorage.getItem('clarity.neuralVoice');return validSpeechVoice(saved)?saved:'bf_emma';}catch{return 'bf_emma';}});
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;player.current?.dispose();player.current=null;};},[]);
   useEffect(()=>{player.current?.setRate(speechRate);},[speechRate]);
   useEffect(()=>{
@@ -117,10 +118,10 @@ export default function EnglishNotebook(){
     let completed=0;const reminders:EnglishCard[]=[];
     if(remind)resetPlayback();
     try{
-      let items:EnglishLookupItem[]=retry?[retry]:englishBatchInput(value);
+      let items:EnglishLookupItem[]=retry?[retry]:englishBatchInput(value,'',inputMode);
       if(!retry&&needsEnglishPlan(items)){
         setNotice(text('正在整理知识点…','Organizing learning points…'));
-        ({items}=await request<{items:EnglishLookupItem[]}>('english/plan',{value}));
+        ({items}=await request<{items:EnglishLookupItem[]}>('english/plan',{value,mode:inputMode}));
         setNotice('');
       }
       if(retry)setBatch(old=>old.map(item=>item.query===retry.query?{...item,status:'pending',error:undefined}:item));
@@ -174,6 +175,7 @@ export default function EnglishNotebook(){
     <section className="english-search-panel" aria-labelledby="english-search-title">
       <div className="english-search-heading"><div><span className="english-kicker"><Sparkles size={15}/>{text('今天遇到了什么？','What did you come across today?')}</span><h2 id="english-search-title">{text('单词、短语、原句，都能记下来。','Save words, phrases or whole sentences.')}</h2></div><a className="secondary" href="/api/english/export"><ArrowDownToLine size={16}/>{text('导出卡片','Export cards')}</a></div>
       <form onSubmit={e=>{e.preventDefault();void lookup();}}>
+        <label className="english-input-mode">{text('输入内容','Input type')} <select value={inputMode} onChange={event=>setInputMode(event.target.value as 'auto'|'passage')}><option value="auto">{text('自动分辨单词列表与原句','Auto · vocabulary list or sentence')}</option><option value="passage">{text('整段原句：不拆分，提炼句中难词','Whole passage · keep together and explain vocabulary')}</option></select></label>
         <div className="english-entry-row"><div className="english-query"><textarea ref={queryInput} aria-label={text('输入单词、短语或英文原句','Enter words, phrases or English sentences')} maxLength={10000} rows={2} value={query} onChange={e=>editQuery(e.target.value)} onPaste={event=>{const image=clipboardImage(event.clipboardData.items);if(image){event.preventDefault();setOcrImage(image);}}}
           onKeyDown={event=>{
             if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||event.keyCode===229||working)return;
@@ -199,6 +201,6 @@ export default function EnglishNotebook(){
       {active?<EnglishCardDetail key={active.id} playback={playback} card={active} number={displayNumbers.get(active.id)} editing={editing} working={working} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>void lookup(term,false,false)}/>:<div className="english-welcome"><span className="english-welcome-icon"><BookOpen size={32}/></span><span className="english-kicker">YOUR EVERYDAY WORDS</span><h2>{text('从今天遇到的那个词开始。','Start with a word from your day.')}</h2><p>{text('不必一次学很多。把看过却不会用的表达留在这里，下次遇到，就熟悉一点。','You don’t need a long word list. Save an expression you want to use, and get a little more familiar with it.')}</p><div>{['figure out','I’m down','take your time'].map(term=><button key={term} disabled={working} onClick={()=>void lookup(term,false,false)}>{term}<ArrowUpRight size={14}/></button>)}</div><small>{text('每张卡片：简短意思 · 使用场景 · 例句 · 一个易错点','Each card: meaning · usage · examples · one common pitfall')}</small></div>}
     </div>
     {wallOpen&&!reviewOpen&&<EnglishCardWall cards={cards} visible={visible} numbers={displayNumbers} filter={filter} onFilter={changeFilter} tab={tab} onTab={changeTab} loading={loading} editing={editing} working={working} error={error} onReload={()=>void load()} onExit={exitWall} onReview={enterReview} onResetPlayback={resetPlayback} voiceSettings={voiceSettings} playback={playback} playbackFeedback={playbackFeedback} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>{exitWall();void lookup(term,false,false);}}/>}
-    {reviewOpen&&visible.length>0&&<EnglishReview cards={visible} numbers={displayNumbers} initialId={active?.id??''} playback={playback} feedback={playbackFeedback} onSequence={reviewSequence} onStop={resetPlayback} onExit={exitReview}/>}
+    {reviewOpen&&visible.length>0&&<EnglishReview cards={visible} numbers={displayNumbers} initialId={active?.id??''} playback={playback} feedback={playbackFeedback} neural={speechEngine==='neural'} onSequence={reviewSequence} onStop={resetPlayback} onExit={exitReview}/>}
   </div>;
 }

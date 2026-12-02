@@ -24,6 +24,8 @@ When those variables are absent, the existing operator-managed Codex bridge can 
 
 The ignored `data/cloud-bridge.json` stores the bridge origin and scoped bridge key. It cannot access the learning-data APIs or import endpoint. Proxy, bridge and one-time migration keys are distinct. Secrets are configured only in Railway/Sites runtime settings. `/api/bridge/*` and `/api/admin/*` are blocked by the Site proxy.
 
+Image transcription is owner-authorized at `/api/english/ocr`. Images are sent only after the explicit AI recognition action. The cloud keeps at most three transient image jobs in memory, never in the learning SQLite database; an API restart may interrupt these requests and the learner can retry. Updated bridges announce `imageInput:true`, receive the selected JPEG and return transcription through the same lease checks. Old bridges continue text work but cannot claim image jobs. Reconnect the local bridge after updating its code. Temporary Codex image files are deleted after each request. British speech supports the same shared voice allowlist on the cloud and local model.
+
 ## Operations
 
 Railway project: `c3bb91cd-fa43-4eb6-ad92-d3a0f08fb9c9`; production environment: `f916844a-13f5-4f85-b524-31c2a0a312a8`; service: `0797c516-e592-4a5e-8069-6dcf1fce76da`. Source root is `/react-mastery` in the tracked monorepo. The 500 MB volume is `clarity-progress`; scale it before it fills, without adding replicas against the same SQLite file. Hosting has its own service charges, separate from AI usage.

@@ -10,8 +10,8 @@ writeFileSync(pidPath,String(process.pid));
 process.on('exit',()=>{try{if(readFileSync(pidPath,'utf8')===String(process.pid))unlinkSync(pidPath);}catch{/* Already removed. */}});
 async function call(path:string,body:unknown){const response=await fetch(new URL('/api/bridge/'+path,origin),{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Clarity-Bridge-Key':config.key},body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});const result=await response.json();if(!response.ok)throw new Error(result.error??'Bridge request failed.');return result;}
 const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
-async function heartbeat(){for(;;){try{await call('heartbeat',{});}catch{/* Retry without logging private data. */}await sleep(10000);}}
-async function work(){for(;;){try{const {job}=await call('claim',{});if(!job){await sleep(1200);continue;}let result:unknown,error:string|undefined;try{result=await runStructured(job.prompt,job.schema,job.priority);}catch(cause){error=(cause as Error).message;}await call('complete',{id:job.id,lease:job.lease,result,error});}catch{await sleep(3000);}}}
+async function heartbeat(){for(;;){try{await call('heartbeat',{imageInput:true});}catch{/* Retry without logging private data. */}await sleep(10000);}}
+async function work(){for(;;){try{const {job}=await call('claim',{imageInput:true});if(!job){await sleep(1200);continue;}let result:unknown,error:string|undefined;try{result=await runStructured(job.prompt,job.schema,job.priority,job.images??[]);}catch(cause){error=(cause as Error).message;}await call('complete',{id:job.id,lease:job.lease,result,error});}catch{await sleep(3000);}}}
 async function speech(){
   if(!existsSync('local-speech/node_modules/kokoro-js')){console.log('Local speech is not installed. See local-speech/README.md.');return;}
   const moduleURL=new URL('../local-speech/speech.mjs',import.meta.url).href;
