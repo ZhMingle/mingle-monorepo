@@ -1,6 +1,16 @@
 export const STORAGE_KEY='rejection-journal.v1';
 export const GOAL=100;
 export const stages={application:'投递后被拒绝',interview:'面试后被拒绝'};
+export const MAX_LOGO_BYTES=256*1024;
+export function validateLogo(value){
+  if(value===undefined||value===null||value==='')return '';
+  if(typeof value!=='string')throw Error('请选择 PNG、JPEG 或 WebP 格式的公司 Logo。');
+  const match=/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+  if(!match||match[2].length%4!==0)throw Error('请选择 PNG、JPEG 或 WebP 格式的公司 Logo。');
+  const bytes=match[2].length/4*3-(match[2].endsWith('==')?2:match[2].endsWith('=')?1:0);
+  if(bytes>MAX_LOGO_BYTES)throw Error('Logo 图片需小于或等于 256 KB。');
+  return value;
+}
 export function localDate(){const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;}
 function clean(value,max,label){if(typeof value!=='string'||!value.trim()||value.trim().length>max)throw Error(`请填写有效的${label}（最多 ${max} 字）。`);return value.trim();}
 export function validateRecord(value){
@@ -12,7 +22,8 @@ export function validateRecord(value){
   if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==value.date)throw Error('拒绝日期不存在。');
   if(typeof value.id!=='string'||value.id.length<1||value.id.length>100)throw Error('记录标识不正确。');
   for(const field of ['createdAt','updatedAt'])if(typeof value[field]!=='string'||!Number.isFinite(Date.parse(value[field])))throw Error('记录时间不正确。');
-  return {id:value.id,company,position,stage:value.stage,date:value.date,reason,createdAt:value.createdAt,updatedAt:value.updatedAt};
+  const logo=validateLogo(value.logo);
+  return {id:value.id,company,position,stage:value.stage,date:value.date,reason,createdAt:value.createdAt,updatedAt:value.updatedAt,...(logo?{logo}:{})};
 }
 const normalize=value=>value.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
 export const positionKey=record=>JSON.stringify([normalize(record.company),normalize(record.position)]);
@@ -38,3 +49,7 @@ export function mergeRecords(existing,incoming){
 export const encodeBackup=records=>JSON.stringify({version:1,exportedAt:new Date().toISOString(),records},null,2);
 export function statistics(records){const application=records.filter(item=>item.stage==='application').length;return {total:records.length,application,interview:records.length-application,percent:Math.min(100,Math.round(records.length/GOAL*100))};}
 export function visibleRecords(records,stage,query){const search=normalize(query);return records.filter(record=>(!stage||record.stage===stage)&&(!search||normalize(`${record.company} ${record.position} ${record.reason}`).includes(search))).sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt));}
+export function recordNumbers(records){return new Map([...records].sort((a,b)=>a.createdAt.localeCompare(b.createdAt)||a.id.localeCompare(b.id)).map((record,index)=>[record.id,index+1]));}
+export function dashboardStatistics(records,today=localDate()){
+  return {...statistics(records),companies:new Set(records.map(record=>normalize(record.company))).size,month:records.filter(record=>record.date.slice(0,7)===today.slice(0,7)).length};
+}
