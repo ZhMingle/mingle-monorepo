@@ -10,6 +10,7 @@ This is a modular monolith: a React/TypeScript client and a local Node HTTP serv
 - `shared/mastery.ts`: pure mastery and review policy, independently testable. It must remain free of model/network/filesystem calls.
 - `server/store.ts`: sessions, append-only evidence, derived progress, transactions, and schema version.
 - `server/coach.ts`: Codex discovery and evaluation adapter. Keep provider-specific code here so an authenticated API adapter can replace it later.
+- `src/CodexConnection.tsx`, `src/codex-connection.ts`: explicit connection UI and cancellable, bounded status polling. `Start.ps1` registers a current-user Windows protocol handler for the fixed `Connect-Codex.ps1` action, which checks official CLI sign-in and starts/reuses the configured bridge. No URI arguments or credentials cross this boundary. Local `/api/codex/status` checks sign-in; the hosted UI uses the existing owner-authorized bootstrap heartbeat, without exposing bridge control APIs or opening another port.
 - `server/index.ts`: request validation and stage boundaries. Re-read sessions after long AI work so concurrent hint/draft changes are not overwritten; reject an assessment against superseded code.
 - `src/sandbox/runner.tsx`: actual React rendering, behavior tests, and error/loop reporting.
 - `shared/paths.ts`: the versioned catalog of 36 learning paths, including mappings from original React topics to the common topic model. Performance and career topics are authored in `paths-performance.ts` and `paths-career.ts`.

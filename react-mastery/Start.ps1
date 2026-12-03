@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+& (Join-Path $PSScriptRoot 'scripts/Register-CodexConnection.ps1')
 . (Join-Path $PSScriptRoot 'scripts/Open-ClarityBrowser.ps1')
 if (Test-Path -LiteralPath 'data/cloud-bridge.json') {
     $cloudConfig = Get-Content -LiteralPath 'data/cloud-bridge.json' -Raw | ConvertFrom-Json

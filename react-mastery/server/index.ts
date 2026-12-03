@@ -7,7 +7,7 @@ import { createServer as createViteServer } from 'vite';
 import { lessons, getLesson, challengeFor } from '../shared/curriculum.ts';
 import { testNames } from '../shared/test-spec.ts';
 import { createSession, exportData, getSession, progressList, record, saveSession, sessionList } from './store.ts';
-import { assess, aiConnection } from './coach.ts';
+import { assess, aiConnection, codexLoginConnection } from './coach.ts';
 import {cloudSettings,cloudAuthorized} from './cloud-access.ts';
 import {bridgeHeartbeat,claimAIJob,completeAIJob} from './cloud-ai.ts';
 import {importSnapshot,migrationStatus,repairSnapshot} from './cloud-migration.ts';
@@ -74,6 +74,7 @@ const server = createServer(async (req, res) => {
     }
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'GET') {
+        if(!cloud.enabled&&url.pathname==='/api/codex/status'){send(res,200,await codexLoginConnection());return;}
         if(url.pathname==='/api/english/speech/status'){send(res,200,speechStatus());return;}
         if(url.pathname.startsWith('/api/english/speech/audio/')){
           const audio=speechAudio(url.pathname.slice('/api/english/speech/audio/'.length));
@@ -87,7 +88,7 @@ const server = createServer(async (req, res) => {
         if (url.pathname === '/api/runtime') { send(res, 200, { version: runtimeVersion, pathsVersion, pid: process.pid, root: resolve('.') }); return; }
         if (url.pathname === '/api/understanding') { send(res, 200, understandingPayload(understandingSessions()[0] ?? null)); return; }
         if (url.pathname === '/api/bootstrap') {
-          send(res, 200, { lessons: lessons.map(({ prediction: _, ...lesson }) => lesson), progress: progressList(), sessions: sessionList(), connection: aiConnection(), storage:cloud.enabled?'cloud':'local', now: new Date().toISOString() }); return;
+          send(res, 200, { lessons: lessons.map(({ prediction: _, ...lesson }) => lesson), progress: progressList(), sessions: sessionList(), connection: cloud.enabled?aiConnection():await codexLoginConnection(), storage:cloud.enabled?'cloud':'local', now: new Date().toISOString() }); return;
         }
         if (url.pathname === '/api/session') { send(res, 200, payload(getSession(url.searchParams.get('id') ?? ''))); return; }
         if (url.pathname === '/api/export') { res.setHeader('Content-Disposition', 'attachment; filename="clarity-learning-evidence.json"'); send(res, 200, exportData()); return; }

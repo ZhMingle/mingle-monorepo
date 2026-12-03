@@ -18,6 +18,8 @@ Use the online address for future learning on both phone and computer. The old l
 
 ## AI connection
 
+The owner can open **Connection & data → Connect Codex** on the Windows computer. `Start.bat` registers a per-user `clarity-codex` URL handler pointing only to the fixed `Connect-Codex.ps1` action. No URL arguments are accepted. The action checks `codex login status`, opens the official `codex login` flow only if necessary, and starts/reuses the existing bridge. The frontend polls the owner-authorized bootstrap status for up to 90 seconds, supports cancellation and shows a timeout rather than claiming success. Browser protocol confirmation is required where prompted. Phones offer a status check and instructions to connect on the owner computer. Credentials stay on that computer; no new listening port or cloud API is introduced. See [official Codex CLI reference](https://developers.openai.com/codex/cli/reference/).
+
 For browser-only AI, set `OPENAI_API_KEY` and `CLARITY_OPENAI_MODEL` on the private Railway service. Select a model that supports Responses API Structured Outputs with Clarity's schema constraints. Keep the key in Railway runtime secrets. ChatGPT sign-in verifies workspace access. Model requests use the server's OpenAI API project and its billing. The backend requests strict JSON with response storage disabled and retains the existing queue and output validation.
 
 When those variables are absent, the existing operator-managed Codex bridge can still serve this workspace. Saved lessons and drafts remain available when AI is unavailable.

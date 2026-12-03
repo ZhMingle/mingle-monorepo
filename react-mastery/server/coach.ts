@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -30,6 +30,14 @@ export function findCodex(): string | null {
     const exe = join(root, dir, 'codex.exe'); if (existsSync(exe)) return exe;
   }
   return null;
+}
+// `login status` confirms saved sign-in; it does not spend assessment allowance.
+export async function codexLoginConnection() {
+  const executable=findCodex();
+  const available=executable?await new Promise<boolean>(resolveStatus=>{
+    execFile(executable,['login','status'],{windowsHide:true,timeout:8000,maxBuffer:16000},error=>resolveStatus(!error));
+  }):false;
+  return {available,provider:'Codex local sign-in',message:available?'Codex is signed in. AI requests verify network and allowance.':executable?'Codex sign-in is needed. Click Connect Codex.':'Codex CLI not found. Install Codex and run Start.bat.'};
 }
 const schema = {
   type: 'object', additionalProperties: false,

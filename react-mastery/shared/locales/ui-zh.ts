@@ -1,4 +1,7 @@
 export const uiZh: Record<string, string> = {
+  'Codex is signed in. AI requests verify network and allowance.': 'Codex 已登录，实际请求时会检查网络和可用额度。',
+  'Codex sign-in is needed. Click Connect Codex.': 'Codex 需要登录，请点击「连接 Codex」。',
+  'Codex CLI not found. Install Codex and run Start.bat.': '未找到 Codex CLI，请安装 Codex 后运行 Start.bat。',
   'One topic at a time': '每次学一个知识点',
   'Reference code': '参考代码',
   'Learning paths':'学习路线','DEVELOPER LEARNING LAB':'技术学习实验室','DEVELOPER LEARNING PATHS':'技术学习路线',
