@@ -39,6 +39,24 @@ The Windows floating timer follows the macOS compact layout: a 220 × 96 borderl
 - Right-click the system tray icon and select **Exit Rise** to quit completely.
 - Opening the EXE again brings the existing dashboard forward without starting a second timer.
 
+### Windows automatic startup
+
+Run this command in the `activity-reminder` directory to start Rise automatically whenever the current Windows user signs in after boot or a sign-out:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Set-Startup.ps1
+```
+
+This creates **Rise Activity Reminder.lnk** in the user's Windows Startup folder, pointing directly to `ActivityReminder.exe` in this directory. It requires no administrator rights. Running the command again updates the same shortcut. Rise uses its saved floating-timer setting and prevents duplicate timers. Keep this project folder in place; rerun the command if you move it. The command configures the next sign-in; open `ActivityReminder.exe` to start it immediately.
+
+To turn automatic startup off without closing a running instance:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Set-Startup.ps1 -Disable
+```
+
+Automatic startup applies to Windows only. The macOS app still needs to be opened manually or added to Login Items separately.
+
 ## Timing and reminders
 
 The default reminder interval is 30 minutes of active use. Choose 15, 30, 45, or 60 minutes. Tracking pauses when the screen is locked or when there has been no keyboard or mouse input for the idle threshold: 1, 2, or 5 minutes. Sleep and long timer interruptions do not count as active use. You can also pause and resume manually.
@@ -98,7 +116,7 @@ This check verifies two reads through the same persistent connection and prints 
 
 This version monitors only the Windows computer running it. Keyboard and mouse activity provide an estimate: watching a video or reading without input eventually triggers the idle pause. Short periods away may count until the idle threshold is reached. Break completion is based on a countdown; the app cannot verify that you stood up.
 
-Phone monitoring requires a separate Android or iOS application. This project does not include a phone app, cross-device synchronization, or automatic startup at login.
+Phone monitoring requires a separate Android or iOS application. This project does not include a phone app or cross-device synchronization.
 
 ## Build and verify
 
@@ -123,6 +141,7 @@ The build uses the system C# compiler and generates the application icon and EXE
 | `app.ico` | Application icon |
 | `build.ps1` | Build script |
 | `Start.bat` | Optional launcher |
+| `Set-Startup.ps1` | Enable Windows startup at sign-in; use `-Disable` to remove it |
 
 
 ### Windows text clarity
