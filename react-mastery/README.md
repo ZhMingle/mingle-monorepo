@@ -65,6 +65,8 @@
 
 AI requests use two serial lanes: learner actions have a reserved CLI slot, while translation and background preparation share a second slot. Running background work no longer blocks a submitted code review. At most two CLI processes run concurrently. Failed jobs release the queue, each request uses its own schema file, and a timed-out CLI process is stopped before the next job starts. Presentation translation is requested only for the currently selected language, without automatically warming the other language.
 
+例行更新和发布使用 `Start.bat -Background` 检查桥接或本机服务，不打开、切换或刷新现有页面，也不抢窗口焦点；下次自行刷新时加载新版。手动运行普通的 `Start.bat` 或 `Start.ps1` 仍会打开／复用应用。
+
 源码更新后重新运行 `Start.bat` 或 `Start.ps1`；启动器会在构建缺失或源码比构建更新时自动执行类型检查和构建。新增路线后也请重新运行启动器。启动器会同时检查服务版本与路线目录版本；发现旧服务时，只重启经端口、进程和项目目录核验的本项目服务，保留 `data/` 下的学习记录。页面出现 `Unknown topic.` 或知识点总数仍为旧值时，也可用此方式更新服务后刷新页面。
 
 A local-first AI learning platform for React, TypeScript, HTML/CSS, C#/.NET, Node.js, Java, Python, Go, MySQL, SQL Server, and PostgreSQL. A topic is assessed through independent prediction, real React code checks, explanation, transfer, and delayed recall. Watching a lesson or asking the AI to mark a checkbox never awards mastery.

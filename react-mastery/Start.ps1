@@ -1,3 +1,5 @@
+param([switch]$Background)
+
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 & (Join-Path $PSScriptRoot 'scripts/Register-CodexConnection.ps1')
@@ -7,6 +9,10 @@ if (Test-Path -LiteralPath 'data/cloud-bridge.json') {
     $cloudSiteUri = [Uri]$cloudConfig.siteOrigin
     if ($cloudSiteUri.Scheme -ne 'https' -or !$cloudSiteUri.Host.EndsWith('.chatgpt.site')) { throw 'Invalid private cloud Site address.' }
     & (Join-Path $PSScriptRoot 'Start-Cloud-Bridge.ps1')
+    if ($Background) {
+        Write-Host 'Online workspace connection checked in the background; browser left unchanged.'
+        exit
+    }
     $workspaceUri = [UriBuilder]$cloudSiteUri
     $workspaceUri.Query = 'workspace=1'
     if (Use-ClarityBrowserTab $cloudSiteUri) {
@@ -60,6 +66,10 @@ if (!$running) {
     }
 }
 if (!$running) { throw 'The local server did not start. Check data/server-error.log.' }
+if ($Background) {
+    Write-Host 'Local app is ready in the background; browser left unchanged.'
+    exit
+}
 # Allow existing tabs to reconnect after a server restart, then refresh them in place.
 Start-Sleep -Seconds 2
 $browser = Invoke-RestMethod "$url/api/browser/refresh" -Method Post -ContentType 'application/json' -Body '{}' -Headers @{ Origin=$url; 'X-Clarity-Request'='1' } -TimeoutSec 5
