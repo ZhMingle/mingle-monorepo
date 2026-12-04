@@ -5,6 +5,8 @@ $ownsLock = $false
 try {
     $ownsLock = $lock.WaitOne(0)
     if (!$ownsLock) { exit }
+    New-Item -ItemType Directory -Path 'data' -Force | Out-Null
+    Add-Content -LiteralPath 'data/codex-connect.log' -Value "$([DateTimeOffset]::UtcNow.ToString('o')) started" -Encoding UTF8
     $codexPath = $env:CODEX_BIN
     if (!$codexPath -or !(Test-Path -LiteralPath $codexPath -PathType Leaf)) {
         $installed = Get-Command codex.exe -ErrorAction SilentlyContinue
@@ -25,9 +27,11 @@ try {
         $login = Start-Process -FilePath $codexPath -ArgumentList @('login') -Wait -PassThru
         if ($login.ExitCode -ne 0) { throw 'Codex sign-in did not finish. Click Connect Codex to try again.' }
     }
+    Add-Content -LiteralPath 'data/codex-connect.log' -Value "$([DateTimeOffset]::UtcNow.ToString('o')) signed-in" -Encoding UTF8
     if (Test-Path -LiteralPath 'data/cloud-bridge.json') {
         & (Join-Path $PSScriptRoot 'Start-Cloud-Bridge.ps1')
     }
+    Add-Content -LiteralPath 'data/codex-connect.log' -Value "$([DateTimeOffset]::UtcNow.ToString('o')) completed" -Encoding UTF8
 } catch {
     Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, 'Clarity - Codex connection') | Out-Null

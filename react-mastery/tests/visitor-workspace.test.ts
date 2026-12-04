@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {visitorBootstrap,visitorOverview,visitorWorkspace} from '../shared/visitor-workspace.ts';
 import {learningPaths} from '../shared/paths.ts';
 import {gzipSync} from 'node:zlib';
+import {readFileSync} from 'node:fs';
 // @ts-expect-error The Worker is plain ESM, shared by local and hosted checks.
 import {createGateway} from '../hosting/gateway.mjs';
 
@@ -36,6 +37,21 @@ test('packed app assets are decoded before Sites can normalize response headers'
   assert.equal(response.headers.has('content-encoding'),false);
   assert.equal(await response.text(),original);
   assert.equal((await packed.fetch(new Request('https://site.example.com/',{method:'HEAD'}),env)).body,null);
+});
+
+test('the local connector downloads unchanged as an attachment without exposing private bridge data',async()=>{
+  const script=readFileSync(new URL('../public/Connect-Clarity-Codex.cmd',import.meta.url),'utf8');
+  const download=createGateway({'/Connect-Clarity-Codex.cmd':{type:'application/octet-stream',encoding:'gzip',body:gzipSync(script).toString('base64')}},visitorWorkspace);
+  for(const headers of [{},owner]){
+    const response=await download.fetch(req('/Connect-Clarity-Codex.cmd',headers),env);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-type'),'application/octet-stream');
+    assert.equal(response.headers.get('content-disposition'),'attachment; filename="Connect-Clarity-Codex.cmd"');
+    assert.equal(await response.text(),script);
+  }
+  assert.equal((await download.fetch(new Request('https://site.example.com/Connect-Clarity-Codex.cmd',{method:'HEAD'}),env)).body,null);
+  assert.ok(!script.includes('cloud-bridge.json'));
+  assert.ok(!script.includes('Invoke-Expression'));
 });
 
 test('visitors browse the original app data endpoints without reaching personal storage',async()=>{

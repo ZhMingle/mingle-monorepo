@@ -73,7 +73,7 @@ A local-first AI learning platform for React, TypeScript, HTML/CSS, C#/.NET, Nod
 
 ## Current learning experience
 
-在侧栏底部打开「连接与数据」，点击 **连接 Codex** 即可手动唤起本机连接，无需回到聊天中操作。更新后在 Windows 电脑运行一次 `Start.bat`，注册 `clarity-codex://connect`；浏览器首次询问时允许打开。未登录时会启动官方 Codex 登录流程，随后连接现有云端桥接。页面自动等待连接，支持检查状态、停止等待和失败重试。手机需先在这台电脑完成连接并保持电脑在线。连接状态不保证请求额度或网络正常，实际 AI 失败仍如实显示。
+在侧栏底部打开「连接与数据」，点击 **连接 Codex** 即可手动唤起本机连接，无需回到聊天中操作。更新后在 Windows 电脑运行一次 `Start.bat`，注册 `clarity-codex://connect`；浏览器首次询问时允许打开。未登录时会启动官方 Codex 登录流程，随后连接现有云端桥接。页面自动等待连接，支持检查状态、停止等待和失败重试。 若点击后一直没有弹窗，可点「下载本机连接器」，双击下载文件后再检查连接；连接器不包含账号凭据。手机需先在这台电脑完成连接并保持电脑在线。连接状态不保证请求额度或网络正常，实际 AI 失败仍如实显示。
 
 The **Full-screen cards** button on the right of **My English notebook** opens a card wall across the browser viewport, with more columns on larger displays and a single column on phones. Search and category filters stay synchronized with the normal notebook. Cards offer speech and favorites, and open their complete details in a modal. Esc returns from details to the wall, then exits the wall; the exit button restores the notebook selection and scroll position. Reading settings are available inside the wall and use the existing private audio service. Switching views stops pending playback to prevent a late response from speaking after exit.
 
