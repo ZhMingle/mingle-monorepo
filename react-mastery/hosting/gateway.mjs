@@ -54,11 +54,20 @@ export function createGateway(assets, visitor) {
       if (backend.protocol !== 'https:' || backend.username || backend.password) return json({error:'Storage configuration error'},503);
       const target = new URL(backend);
       target.pathname = url.pathname; target.search = url.search; target.hash = '';
+      // The deployed backend includes bridge status in its owner bootstrap.
+      // Keep lessons and personal history out of the browser's repeated status reads.
+      const statusOnly = request.method === 'GET' && path === '/api/codex/status';
+      if (statusOnly) target.pathname = '/api/bootstrap';
       const headers = new Headers(request.headers);
       for (const name of [...headers.keys()]) if (name === 'cookie' || name === 'authorization' || name === 'host' || name.startsWith('oai-') || name.startsWith('x-clarity-') && !['x-clarity-request','x-clarity-language'].includes(name)) headers.delete(name);
       headers.set('X-Clarity-Proxy-Key', env.CLARITY_PROXY_KEY);
       try {
         const upstream = await fetch(target, {method:request.method,headers,body:['GET','HEAD'].includes(request.method)?undefined:request.body,redirect:'manual'});
+        if (statusOnly && upstream.ok) {
+          const {connection} = await upstream.json();
+          if (typeof connection?.available !== 'boolean') return json({error:'Connection status unavailable. / 暂时无法读取连接状态。'},502);
+          return json(connection);
+        }
         const outgoing = new Headers(upstream.headers); outgoing.delete('set-cookie');
         Object.entries(baseHeaders).forEach(([key,value]) => outgoing.set(key,value));
         return new Response(upstream.body, {status:upstream.status,headers:outgoing});

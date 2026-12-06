@@ -2,11 +2,12 @@ import type {Bootstrap} from '../shared/types.ts';
 
 export type Connection = Bootstrap['connection'];
 export const codexConnectURL = 'clarity-codex://connect';
+export class ConnectionWaitExpired extends Error {}
 
 export async function waitForCodex(
   read: (signal: AbortSignal) => Promise<Connection>,
   signal: AbortSignal,
-  {timeoutMs = 90000, intervalMs = 2000} = {},
+  {timeoutMs = 8000, intervalMs = 2000} = {},
 ): Promise<Connection> {
   const deadline = Date.now() + timeoutMs;
   const bounded = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
@@ -28,5 +29,6 @@ export async function waitForCodex(
     });
   }
   if (signal.aborted) throw signal.reason;
-  throw new Error(lastError instanceof Error ? lastError.message : 'Codex connection timed out.');
+  if (lastError instanceof Error) throw lastError;
+  throw new ConnectionWaitExpired('Codex connection timed out.');
 }

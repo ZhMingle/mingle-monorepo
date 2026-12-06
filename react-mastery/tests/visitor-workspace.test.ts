@@ -88,3 +88,21 @@ test('sign-in returns to the same application without a separate workspace URL',
   assert.equal((await gateway.fetch(req('/?workspace=1'),env)).headers.get('location'),'https://site.example.com/signin-with-chatgpt?return_to=%2F');
   assert.equal((await gateway.fetch(req('/?workspace=1',owner),env)).headers.get('location'),'https://site.example.com/');
 });
+
+test('only the owner can read bridge status and the response excludes learning records',async()=>{
+  const original=globalThis.fetch;
+  const connection={available:true,provider:'Owner computer · Codex',message:'Connected'};
+  let reads=0;
+  globalThis.fetch=async url=>{
+    reads++;
+    assert.equal(String(url),'https://backend.example.com/api/bootstrap');
+    return Response.json({sessions:[{id:'private'}],connection});
+  };
+  try {
+    assert.equal((await gateway.fetch(req('/api/codex/status'),env)).status,401);
+    assert.equal(reads,0);
+    const response=await gateway.fetch(req('/api/codex/status',owner),env);
+    assert.deepEqual(await response.json(),connection);
+    assert.equal(reads,1);
+  } finally {globalThis.fetch=original;}
+});
