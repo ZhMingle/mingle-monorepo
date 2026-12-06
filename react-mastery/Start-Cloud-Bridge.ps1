@@ -14,7 +14,7 @@ function Confirm-BridgeHeartbeat([System.Diagnostics.Process]$Bridge) {
         $now = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         if ($state -and $state.pid -eq $Bridge.Id -and $state.at -ge ([DateTimeOffset]$Bridge.StartTime).ToUnixTimeMilliseconds() -and $now - $state.at -lt 30000) {
             if ($state.status -eq 'connected') {
-                Write-Host 'Cloud acknowledged the Codex bridge heartbeat.'
+                Write-Host 'Cloud confirmed the Codex bridge notification stream.'
                 return
             }
             throw "The bridge could not reach Clarity ($($state.status)). Check the connection and try again."
@@ -41,7 +41,7 @@ try {
                     Remove-Item -LiteralPath $pidFile
                 } else {
                     if ($existingBridge.ExecutablePath -ne $nodePath -or $existingBridge.CommandLine -notmatch 'scripts[/\\]cloud-bridge\.ts"?\s*$') { throw 'The bridge PID belongs to an unrecognized process.' }
-                    $inputs = @('scripts/cloud-bridge.ts','server/coach.ts','server/ai-image.ts','shared/ocr.ts','shared/english-audio.ts','local-speech/speech.mjs')
+                    $inputs = @('scripts/cloud-bridge.ts','scripts/bridge-subscription.ts','server/coach.ts','server/ai-image.ts','shared/ocr.ts','shared/english-audio.ts','local-speech/speech.mjs')
                     $newest = Get-ChildItem -LiteralPath $inputs -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
                     $process = Get-Process -Id $bridgePidValue
                     if ($newest.LastWriteTimeUtc -le $created) {
@@ -51,6 +51,8 @@ try {
                     if (Get-CimInstance Win32_Process -Filter "ParentProcessId=$bridgePidValue" | Where-Object Name -eq 'codex.exe') {
                         throw 'Codex is finishing a request. Run the connector again after it finishes.'
                     }
+                    & $nodePath 'scripts/cloud-bridge.ts' '--check-notifications'
+                    if ($LASTEXITCODE -ne 0) { throw 'Cloud notifications could not be verified. The existing bridge is still running.' }
                     Stop-Process -InputObject $process -ErrorAction Stop
                     $process.WaitForExit()
                 }

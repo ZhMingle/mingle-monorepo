@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {db} from './store.ts';
+import {speechEvents} from './bridge-events.ts';
 import {englishCards} from './english.ts';
 import {englishTitle} from '../shared/english.ts';
 import {reminderText} from './english-reminder.ts';
@@ -10,7 +11,8 @@ CREATE TABLE IF NOT EXISTS speech_jobs(id TEXT PRIMARY KEY,cache_id TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS speech_bridge_status(id INTEGER PRIMARY KEY CHECK(id=1),seen_at INTEGER NOT NULL);`);
 const fail=(message:string,status=400)=>Object.assign(new Error(message),{status});
 export function speechHeartbeat(){db.prepare('INSERT INTO speech_bridge_status VALUES(1,?) ON CONFLICT(id) DO UPDATE SET seen_at=excluded.seen_at').run(Date.now());}
-export function speechStatus(){return {ready:Number((db.prepare('SELECT seen_at FROM speech_bridge_status WHERE id=1').get() as {seen_at:number}|undefined)?.seen_at??0)>Date.now()-30000,model:speechModel};}
+export function speechStatus(){return {ready:speechEvents.connected || Number((db.prepare('SELECT seen_at FROM speech_bridge_status WHERE id=1').get() as {seen_at:number}|undefined)?.seen_at??0)>Date.now()-30000,model:speechModel};}
+export function hasSpeechWork(){return !!db.prepare("SELECT 1 FROM speech_jobs WHERE state='queued' AND deadline>? LIMIT 1").get(Date.now());}
 export function speechInput(input:Record<string,unknown>){
   if(!validSpeechVoice(input.voice))throw fail('请选择有效的自然语音。 / Choose a valid neural voice.');
   if(input.part==='preview')return {text:speechPreview,voice:input.voice};
@@ -76,6 +78,7 @@ export async function englishAudio(input:Record<string,unknown>){
     if(count.n>=12)throw fail('语音正在排队，请稍后重试。 / Speech is busy; retry shortly.',429);
     const id=randomUUID(),deadline=Date.now()+120000;
     db.prepare("INSERT INTO speech_jobs(id,cache_id,text,voice,state,deadline) VALUES(?,?,?,?,'queued',?)").run(id,cacheId,text,voice,deadline);
+    speechEvents.notify();
     task=(async()=>{
       try{for(;;){
         const row=db.prepare('SELECT state,error FROM speech_jobs WHERE id=?').get(id) as {state:string;error:string|null}|undefined;

@@ -9,7 +9,9 @@ import { testNames } from '../shared/test-spec.ts';
 import { createSession, exportData, getSession, progressList, record, saveSession, sessionList } from './store.ts';
 import { assess, aiConnection, codexLoginConnection } from './coach.ts';
 import {cloudSettings,cloudAuthorized} from './cloud-access.ts';
-import {bridgeHeartbeat,claimAIJob,completeAIJob} from './cloud-ai.ts';
+import {aiEvents,speechEvents} from './bridge-events.ts';
+import {bridgeHeartbeat,claimAIJob,completeAIJob,hasAIWork} from './cloud-ai.ts';
+import {hasSpeechWork} from './english-audio.ts';
 import {importSnapshot,migrationStatus,repairSnapshot} from './cloud-migration.ts';
 import { markReferenceViewed, referenceAnswerFor } from './reference-answers.ts';
 import { codeHintsFor, codeReferenceFor } from './code-support.ts';
@@ -64,11 +66,14 @@ const server = createServer(async (req, res) => {
     if(cloud.enabled&&req.method==='POST'&&url.pathname==='/api/admin/migrate'){send(res,200,importSnapshot(await body(req,20000000)));return;}
     if(cloud.enabled&&req.method==='POST'&&url.pathname.startsWith('/api/bridge/')){
       const input=await body(req,url.pathname==='/api/bridge/speech/complete'?3000000:1100000);
+      if(url.pathname==='/api/bridge/protocol'){send(res,200,{notifications:1});return;}
+      if(url.pathname==='/api/bridge/events' && input.imageInput===true){aiEvents.subscribe(res,hasAIWork);return;}
+      if(url.pathname==='/api/bridge/speech/events'){speechEvents.subscribe(res,hasSpeechWork);return;}
       if(url.pathname==='/api/bridge/speech/heartbeat'){speechHeartbeat();send(res,200,{ok:true});return;}
-      if(url.pathname==='/api/bridge/speech/claim'){send(res,200,{job:claimSpeechJob()});return;}
+      if(url.pathname==='/api/bridge/speech/claim'){const job=claimSpeechJob();send(res,200,{job,more:!!job && input.events===true && hasSpeechWork()});return;}
       if(url.pathname==='/api/bridge/speech/complete'){send(res,200,completeSpeechJob(input));return;}
       if(url.pathname==='/api/bridge/heartbeat'){bridgeHeartbeat(input);send(res,200,{ok:true});return;}
-      if(url.pathname==='/api/bridge/claim'){send(res,200,{job:claimAIJob(input)});return;}
+      if(url.pathname==='/api/bridge/claim'){const job=claimAIJob(input);send(res,200,{job,more:!!job && input.events===true && hasAIWork()});return;}
       if(url.pathname==='/api/bridge/complete'){send(res,200,completeAIJob(input));return;}
       send(res,404,{error:'Unknown bridge action.'});return;
     }
