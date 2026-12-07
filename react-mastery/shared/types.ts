@@ -33,6 +33,7 @@ export interface Progress {
 }
 export interface Bootstrap {
   storage?:'local'|'cloud'|'browser';
+  workspaceAccess?:'signed-out'|'other-account';
   lessons: Omit<Lesson, 'prediction'>[]; progress: Progress[]; sessions: LearningSession[];
   connection: { available: boolean; provider: string; message: string }; now: string;
 }

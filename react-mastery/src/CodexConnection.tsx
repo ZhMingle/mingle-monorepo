@@ -3,6 +3,7 @@ import {Link2, RefreshCw} from 'lucide-react';
 import {request} from './api.ts';
 import {useLanguage} from './language.tsx';
 import {codexConnectURL, ConnectionWaitExpired, waitForCodex, type Connection} from './codex-connection.ts';
+import MacConnection,{isMacDesktop} from './MacConnection.tsx';
 import './codex-connection.css';
 
 type Mode = 'launch' | 'check';
@@ -12,6 +13,7 @@ export default function CodexConnection({connection, cloud=false, onConnection}:
   const [busy,setBusy]=useState<Mode|null>(null);
   const [error,setError]=useState('');
   const operation=useRef<AbortController|null>(null);
+  const mac=isMacDesktop(navigator.userAgent,navigator.maxTouchPoints);
   const windows=/Windows/i.test(navigator.userAgent);
   const apiProvider=connection.provider==='OpenAI API';
 
@@ -55,6 +57,7 @@ export default function CodexConnection({connection, cloud=false, onConnection}:
 
   let status=say('Not connected','未连接');
   if(error && error!=='unconfirmed') status=say('Status unknown','连接状态未知');
+  else if(connection.available && connection.provider==='Paired Mac · Codex') status=say('Mac connected','Mac 已连接');
   else if(connection.available) status=apiProvider ? say('OpenAI API available','OpenAI API 可用') : say('Available','可用');
   else if(busy==='launch') status=say('Opening the connector…','正在打开本机连接器…');
   else if(busy==='check') status=say('Checking connection…','正在检查连接…');
@@ -62,6 +65,7 @@ export default function CodexConnection({connection, cloud=false, onConnection}:
   const fallback=<p className="muted">{say('If nothing opens, run Start.bat in your Clarity folder or ','如果没有弹窗，请运行 Clarity 文件夹里的 Start.bat，或')}<a className="text-button" href="/Connect-Clarity-Codex.cmd" download>{say('download the connector','下载本机连接器')}</a>{say(' and double-click it.','并双击运行。')}</p>;
   return <div className="codex-connection">
     <p className="codex-status" role="status"><span className={`connection-dot ${connection.available && !error?'':'offline'}`}/>{status}</p>
+    {!apiProvider && mac && <MacConnection cloud={cloud}/>}
     <div className="codex-actions">
       {!cloud && !apiProvider && windows && !connection.available && launchLink}
       <button type="button" className="secondary" disabled={busy==='check'} onClick={()=>void check('check')}><RefreshCw size={16} className={busy==='check'?'spin':''}/> {say('Check connection','检查连接')}</button>

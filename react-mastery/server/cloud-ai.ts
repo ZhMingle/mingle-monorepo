@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {db} from './store.ts';
-import {aiEvents} from './bridge-events.ts';
+import {aiEvents,macEvents} from './bridge-events.ts';
 import type {AiImage} from '../shared/ocr.ts';
 
 type ImageJob={id:string;priority:string;prompt:string;schema:unknown;images:AiImage[];deadline:number;state:'queued'|'running'|'done';lease?:string;result?:string|null;error?:string};
@@ -9,7 +9,7 @@ let imageBridgeSeenAt=0;
 
 db.exec(`CREATE TABLE IF NOT EXISTS cloud_ai_jobs(id TEXT PRIMARY KEY, priority TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, deadline INTEGER NOT NULL, lease TEXT, payload TEXT NOT NULL, result TEXT, error TEXT);
 CREATE TABLE IF NOT EXISTS cloud_bridge_status(id INTEGER PRIMARY KEY CHECK(id=1), seen_at INTEGER NOT NULL);`);
-export function bridgeOnline(){return aiEvents.connected || Number((db.prepare('SELECT seen_at FROM cloud_bridge_status WHERE id=1').get() as {seen_at:number}|undefined)?.seen_at??0)>Date.now()-30000;}
+export function bridgeOnline(){return macEvents.connected || aiEvents.connected || Number((db.prepare('SELECT seen_at FROM cloud_bridge_status WHERE id=1').get() as {seen_at:number}|undefined)?.seen_at??0)>Date.now()-30000;}
 export function hasAIWork(){
   const now=Date.now();
   return [...imageJobs.values()].some(job=>job.state==='queued' && job.deadline>now)
@@ -46,11 +46,11 @@ export async function requestCloudAI<T>(prompt:string,schema:unknown,priority:st
   if(!bridgeOnline())throw Object.assign(new Error('Cloud AI is currently unavailable. / 云端 AI 暂不可用，请稍后重试。'),{status:503});
   const id=randomUUID();const deadline=Date.now()+210000;
   if(images.length){
-    if(!aiEvents.connected && imageBridgeSeenAt<Date.now()-30000)throw Object.assign(new Error('请在电脑上运行 Start.bat，更新 Codex 图片连接后重试。 / Run Start.bat on your computer to reconnect image recognition.'),{status:503});
+    if(!macEvents.connected && !aiEvents.connected && imageBridgeSeenAt<Date.now()-30000)throw Object.assign(new Error('请重新连接电脑上的 Codex，再重试图片识别。 / Reconnect your computer’s Codex to process images.'),{status:503});
     if(imageJobs.size>=3)throw Object.assign(new Error('图片识别正忙，请稍后重试。 / Image recognition is busy. Try again shortly.'),{status:429});
     imageJobs.set(id,{id,priority,prompt,schema,images,deadline,state:'queued'});
   }else db.prepare('INSERT INTO cloud_ai_jobs(id,priority,state,created_at,deadline,payload) VALUES(?,?,?,?,?,?)').run(id,priority,'queued',Date.now(),deadline,JSON.stringify({prompt,schema}));
-  aiEvents.notify();
+  (macEvents.connected ? macEvents : aiEvents).notify();
   try{
     for(;;){
       const row=images.length?imageJobs.get(id):db.prepare('SELECT state,result,error FROM cloud_ai_jobs WHERE id=?').get(id) as {state:string;result:string|null;error:string|null}|undefined;

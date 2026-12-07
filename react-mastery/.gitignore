@@ -2,6 +2,7 @@ node_modules/
 dist/
 data/
 public/sandbox-runner.js
+public/Connect-Clarity-Codex.mjs
 public/ocr/
 *.log
 .env

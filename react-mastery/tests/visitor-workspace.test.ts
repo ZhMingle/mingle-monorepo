@@ -65,7 +65,7 @@ test('visitors browse the original app data endpoints without reaching personal 
       assert.equal((await gateway.fetch(req('/api/study/overview',headers,true),env)).status,200);
       assert.deepEqual(await (await gateway.fetch(req('/api/study/open',headers,true),env)).json(),{session:null,visitor:true});
       assert.deepEqual(await (await gateway.fetch(req('/api/study/latest',headers,true),env)).json(),{session:null,visitor:true});
-      for(const path of ['/api/export','/api/session?id=private','/api/study/draft','/api/english/lookup','/api/runtime']) assert.equal((await gateway.fetch(req(path,headers),env)).status,401,path);
+      for(const path of ['/api/export','/api/session?id=private','/api/study/draft','/api/english/lookup','/api/runtime','/api/codex/mac/pair']) assert.equal((await gateway.fetch(req(path,headers),env)).status,401,path);
     }
     assert.equal(calls,0);
     assert.equal((await gateway.fetch(new Request('https://site.example.com/api/study/overview',{method:'POST'}),env)).status,403);
@@ -80,7 +80,7 @@ test('verified owner retains private data access and bridge credentials are stri
     assert.deepEqual(await result.json(),{private:true});assert.equal(forwarded?.get('x-clarity-proxy-key'),env.CLARITY_PROXY_KEY);
     for(const key of ['cookie','authorization','oai-authenticated-user-id','x-clarity-bridge-key'])assert.equal(forwarded?.has(key),false);
     assert.equal(result.headers.has('set-cookie'),false);
-    for(const path of ['/api/bridge/claim','/api/admin/migrate','/api/%61dmin/migrate','/healthz'])assert.equal((await gateway.fetch(req(path,owner),env)).status,404);
+    for(const path of ['/api/bridge/claim','/api/bridge/mac/redeem','/api/admin/migrate','/api/%61dmin/migrate','/healthz'])assert.equal((await gateway.fetch(req(path,owner),env)).status,404);
   }finally{globalThis.fetch=original;}
 });
 

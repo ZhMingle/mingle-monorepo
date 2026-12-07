@@ -9,7 +9,8 @@ import { testNames } from '../shared/test-spec.ts';
 import { createSession, exportData, getSession, progressList, record, saveSession, sessionList } from './store.ts';
 import { assess, aiConnection, codexLoginConnection } from './coach.ts';
 import {cloudSettings,cloudAuthorized} from './cloud-access.ts';
-import {aiEvents,speechEvents} from './bridge-events.ts';
+import {MacPairing} from './mac-pairing.ts';
+import {aiEvents,macEvents,speechEvents} from './bridge-events.ts';
 import {bridgeHeartbeat,claimAIJob,completeAIJob,hasAIWork} from './cloud-ai.ts';
 import {hasSpeechWork} from './english-audio.ts';
 import {importSnapshot,migrationStatus,repairSnapshot} from './cloud-migration.ts';
@@ -33,6 +34,7 @@ import {transcribeImage} from './english-ocr.ts';
 import {visionBodyLimit} from '../shared/ocr.ts';
 import type { LearningSession, RunReport, SessionMode, Stage } from '../shared/types.ts';
 
+const macPairing=new MacPairing();
 const port = Number(process.env.PORT ?? 4317);
 const production = process.argv.includes('--production');
 const cloud=cloudSettings();
@@ -60,6 +62,34 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
   try {
     if(cloud.enabled&&url.pathname==='/healthz'&&req.method==='GET'){send(res,200,{ok:true});return;}
+    if(cloud.enabled && url.pathname.startsWith('/api/bridge/mac/')) {
+      if(req.method!=='POST'){send(res,405,{error:'POST required'});return;}
+      const token=req.headers['x-clarity-mac-session'];
+      if(url.pathname==='/api/bridge/mac/redeem'){
+        const grant=macPairing.redeem(token);
+        send(res,grant?200:401,grant??{error:'Pairing code is invalid, expired or already used.'});return;
+      }
+      const session=macPairing.session(token);
+      if(!session){send(res,401,{error:'Pair this Mac again.'});return;}
+      const input=await body(req,1100000);
+      switch(url.pathname){
+        case '/api/bridge/mac/events': {
+          if(session.stop.signal.aborted || session.expires<=Date.now()){send(res,401,{error:'Pair this Mac again.'});return;}
+          macEvents.subscribe(res,hasAIWork);
+          const end=()=>{res.end();};
+          const timer=setTimeout(end,Math.max(1,session.expires-Date.now()));
+          session.stop.signal.addEventListener('abort',end,{once:true});
+          res.once('close',()=>{clearTimeout(timer);session.stop.signal.removeEventListener('abort',end);});return;
+        }
+        case '/api/bridge/mac/claim': {
+          const job=claimAIJob({imageInput:true});
+          send(res,200,{job,more:!!job && hasAIWork()});return;
+        }
+        case '/api/bridge/mac/complete': send(res,200,completeAIJob(input));return;
+        case '/api/bridge/mac/close': macPairing.close(token);send(res,200,{ok:true});return;
+        default: send(res,404,{error:'Unknown device action.'});return;
+      }
+    }
     if(!cloudAuthorized(req,url.pathname)){send(res,401,{error:'Sign in through your private Clarity Site.'});return;}
     if(cloud.enabled&&url.pathname==='/api/admin/migration-status'&&req.method==='GET'){send(res,200,migrationStatus());return;}
     if(cloud.enabled&&req.method==='POST'&&url.pathname==='/api/admin/repair-migration'){send(res,200,await repairSnapshot(await body(req,20000000)));return;}
@@ -73,7 +103,7 @@ const server = createServer(async (req, res) => {
       if(url.pathname==='/api/bridge/speech/claim'){const job=claimSpeechJob();send(res,200,{job,more:!!job && input.events===true && hasSpeechWork()});return;}
       if(url.pathname==='/api/bridge/speech/complete'){send(res,200,completeSpeechJob(input));return;}
       if(url.pathname==='/api/bridge/heartbeat'){bridgeHeartbeat(input);send(res,200,{ok:true});return;}
-      if(url.pathname==='/api/bridge/claim'){const job=claimAIJob(input);send(res,200,{job,more:!!job && input.events===true && hasAIWork()});return;}
+      if(url.pathname==='/api/bridge/claim'){const job=macEvents.connected?null:claimAIJob(input);send(res,200,{job,more:!!job && input.events===true && hasAIWork()});return;}
       if(url.pathname==='/api/bridge/complete'){send(res,200,completeAIJob(input));return;}
       send(res,404,{error:'Unknown bridge action.'});return;
     }
@@ -101,6 +131,7 @@ const server = createServer(async (req, res) => {
       if (req.method !== 'POST') { send(res, 404, { error: 'Not found' }); return; }
       if (!origins.has(req.headers.origin ?? '') || req.headers['x-clarity-request'] !== '1' || !req.headers['content-type']?.startsWith('application/json')) { send(res, 403, { error: 'Only requests from the local application are accepted' }); return; }
       const input = await body(req,url.pathname==='/api/english/ocr'?visionBodyLimit:100000);
+      if(cloud.enabled && url.pathname==='/api/codex/mac/pair'){send(res,200,macPairing.issue());return;}
       if(url.pathname==='/api/english/ocr'){send(res,200,await transcribeImage(input));return;}
       if(url.pathname==='/api/english/speech'){send(res,200,await englishAudio(input));return;}
       if(url.pathname==='/api/english/reminder'){send(res,200,await englishReminder(input));return;}

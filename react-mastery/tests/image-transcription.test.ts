@@ -30,7 +30,7 @@ test('transcription attaches image bytes, preserves rows and uncertainty, and ne
 });
 
 test('image jobs require an updated bridge, stay in memory and validate their lease before completion',async()=>{
-  bridgeHeartbeat();await assert.rejects(requestCloudAI('image prompt',{},'interactive',[fixture()]),/Start.bat/);
+  bridgeHeartbeat();await assert.rejects(requestCloudAI('image prompt',{},'interactive',[fixture()]),/reconnect/i);
   bridgeHeartbeat({imageInput:true});
   const pending=requestCloudAI('private image prompt',{},'interactive',[fixture()]);
   assert.equal(claimAIJob(),null);

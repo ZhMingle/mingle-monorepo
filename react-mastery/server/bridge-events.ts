@@ -2,6 +2,8 @@ import type {ServerResponse} from 'node:http';
 
 // Notifications carry no job data or lease. Only an authenticated claim can take a job.
 export class BridgeEvents {
+  private readonly onEmpty?: () => void;
+  constructor(onEmpty?: () => void) { this.onEmpty=onEmpty; }
   private listeners = new Set<ServerResponse>();
   get connected() { return this.listeners.size > 0; }
 
@@ -17,6 +19,7 @@ export class BridgeEvents {
     response.once('close', () => {
       clearInterval(keepAlive);
       this.listeners.delete(response);
+      if (!this.connected) this.onEmpty?.();
     });
     this.send(response, 'ready');
     if (queued) this.send(response, 'work');
@@ -32,4 +35,5 @@ export class BridgeEvents {
 }
 
 export const aiEvents = new BridgeEvents();
+export const macEvents = new BridgeEvents(() => aiEvents.notify());
 export const speechEvents = new BridgeEvents();
