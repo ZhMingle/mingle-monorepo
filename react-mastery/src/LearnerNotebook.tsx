@@ -13,7 +13,7 @@ export function LearnerSignIn({returnTo}:{returnTo:string}) {
   return <a className="primary" target="_top" href={'/signin-with-chatgpt?return_to='+encodeURIComponent('/'+returnTo)}>{language==='zh'?'使用 ChatGPT 账号登录':'Sign in with ChatGPT'}</a>;
 }
 
-export function LearnerNotebook({kind='word',topicId}:{kind?:Kind;topicId?:string}) {
+export function LearnerNotebook({kind='word',topicId,savedWordsOnly=false}:{kind?:Kind;topicId?:string;savedWordsOnly?:boolean}) {
   const {language}=useLanguage();
   const say=(zh:string,en:string)=>language==='zh'?zh:en;
   const [entries,setEntries]=useState<Entry[]>([]);
@@ -46,9 +46,10 @@ export function LearnerNotebook({kind='word',topicId}:{kind?:Kind;topicId?:strin
     } catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
+  if(savedWordsOnly&&!entries.length&&!error)return null;
   return <section className="learner-notebook">
-    <h2>{topicId?say('我的学习笔记','My study note'):kind==='word'?say('我的单词本','My wordbook'):say('已保存的学习笔记','Saved study notes')}</h2>
-    {(kind==='word'||topicId)&&<form onSubmit={e=>{e.preventDefault();void change('save',{label:topicId??label,note});}}>
+    <h2>{savedWordsOnly?say('已手动保存的词条','Previously saved words'):topicId?say('我的学习笔记','My study note'):kind==='word'?say('我的单词本','My wordbook'):say('已保存的学习笔记','Saved study notes')}</h2>
+    {!savedWordsOnly&&(kind==='word'||topicId)&&<form onSubmit={e=>{e.preventDefault();void change('save',{label:topicId??label,note});}}>
       {!topicId&&<label>{say('单词或短语','Word or phrase')}<input required maxLength={180} value={label} onChange={e=>{setLabel(e.target.value);setSaved(false);}}/></label>}
       <label>{topicId?say('写下你的理解','Your understanding'):say('释义或例句（选填）','Meaning or example (optional)')}<textarea required={!!topicId} maxLength={2400} rows={2} value={note} onChange={e=>{setNote(e.target.value);setSaved(false);}}/></label>
       <button className="primary" disabled={!ready||busy||!(topicId?note:label).trim()}>{topicId?say('保存笔记','Save note'):say('保存单词','Save word')}</button>
