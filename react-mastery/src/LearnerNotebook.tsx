@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {useLanguage} from './language.tsx';
 import {request} from './api.ts';
 import {learningPaths} from '../shared/paths.ts';
+import NotebookDialog from './NotebookDialog.tsx';
 import './learner-notebook.css';
 
 type Entry = {key:string;label:string;note:string;reviewed:number};
@@ -11,6 +12,17 @@ const topicLinks = new Map(learningPaths.flatMap(path=>path.stages.flatMap(stage
 export function LearnerSignIn({returnTo}:{returnTo:string}) {
   const {language}=useLanguage();
   return <a className="primary" target="_top" href={'/signin-with-chatgpt?return_to='+encodeURIComponent('/'+returnTo)}>{language==='zh'?'使用 ChatGPT 账号登录':'Sign in with ChatGPT'}</a>;
+}
+
+export function LearnerSignInPrompt(){
+  const {language}=useLanguage();
+  const [dismissed,setDismissed]=useState(false);
+  if(dismissed)return null;
+  return <NotebookDialog className="learner-sign-in" labelledBy="learner-sign-in-title" onDismiss={()=>setDismissed(true)}>
+    <h2 id="learner-sign-in-title">{language==='zh'?'登录 Clarity 继续学习':'Sign in to Clarity to continue learning'}</h2>
+    <LearnerSignIn returnTo={location.search+location.hash}/>
+    <button className="text-button" type="button" onClick={()=>setDismissed(true)}>{language==='zh'?'稍后':'Later'}</button>
+  </NotebookDialog>;
 }
 
 export function LearnerNotebook({kind='word',topicId,savedWordsOnly=false}:{kind?:Kind;topicId?:string;savedWordsOnly?:boolean}) {

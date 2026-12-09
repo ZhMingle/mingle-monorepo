@@ -8,3 +8,7 @@
 .learner-notebook li {padding:14px 0;border-top:1px solid #e1e5dc;display:grid;gap:8px;overflow-wrap:anywhere}
 .learner-notebook li button {justify-self:start}
 .learner-notebook details p {white-space:pre-wrap}
+.learner-sign-in {max-width:min(28rem,90vw);padding:24px;border:1px solid #dde2d4;border-radius:12px;color:inherit}
+.learner-sign-in h2 {margin:0 0 20px}
+.learner-sign-in .text-button {margin-inline-start:14px}
+.learner-sign-in::backdrop {background:rgb(30 40 32 / 35%)}
