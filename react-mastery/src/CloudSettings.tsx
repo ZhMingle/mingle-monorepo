@@ -1,7 +1,20 @@
 import {useLanguage} from './language.tsx';
-import CodexConnection from './CodexConnection.tsx';
-import type {Connection} from './codex-connection.ts';
-export default function CloudSettings({connection,onConnection}:{connection:Connection;onConnection:(value:Connection)=>void}){
-  const {language}=useLanguage();const say=(en:string,zh:string)=>language==='zh'?zh:en;
-  return <><div className="page-heading"><div><span className="eyebrow">CLARITY</span><h1>{say('Your online learning space','你的线上学习空间')}</h1><p>{say('Sign in with your ChatGPT account on your phone or computer to continue from the same saved progress.','手机和电脑登录同一个 ChatGPT 账号，即可继续同一份学习进度。')}</p></div></div><section className="settings-card"><div><h2>{say('Progress is saved online','学习进度已保存在云端')}</h2><p>{say('Lessons, drafts, submissions, feedback and English cards are stored on a persistent volume. Clearing this browser does not erase them.','课程、草稿、提交记录、反馈和英语卡片存放在持久化存储中；清除浏览器数据不会删除它们。')}</p><a className="secondary" href="/api/export">{say('Export learning records','导出学习记录')}</a></div></section><section className="settings-card"><div><h2>{say('Codex connection','Codex 连接')}</h2><p>{connection.provider==='OpenAI API'?say('This workspace uses its configured OpenAI API.','此工作区通过已配置的 OpenAI API 使用 AI。'):say('When your connected computer is online, you can use its Codex from any device. To switch computers, use the connection options for your device.','保持提供 Codex 的电脑开机联网，即可在其他设备上使用 AI。要更换连接电脑，请使用对应设备的连接选项。')}</p><CodexConnection cloud connection={connection} onConnection={onConnection}/></div></section><section className="settings-card"><div><h2>{say('One shared record across devices','多个设备共用一份记录')}</h2><p>{say('Use the online address for future study. The earlier local backup is retained separately; local and cloud servers do not merge edits automatically. Avoid editing the same answer in two devices at once.','后续请使用线上地址学习。此前的本地备份会独立保留；本地服务与云端不会自动合并修改。请避免同时在两个设备编辑同一份答案。')}</p></div></section></>;
+import {LearnerNotebook,LearnerSignIn} from './LearnerNotebook.tsx';
+
+export default function CloudSettings({signedIn,owner}:{signedIn:boolean;owner:boolean}) {
+  const {language}=useLanguage();
+  const say=(zh:string,en:string)=>language==='zh'?zh:en;
+  return <>
+    <div className="page-heading"><h1>{say('账号与学习记录','Account and learning records')}</h1></div>
+    <section className="settings-card"><div>
+      <h2>{signedIn?say('你的学习空间','Your learning space'):say('登录你的学习空间','Sign in to your learning space')}</h2>
+      <p>{say('用同一个账号登录，就能在不同设备上继续记单词、复习和写课程笔记。','Use the same account on another device to continue your wordbook, reviews and course notes.')}</p>
+      {signedIn?<a className="primary" href="#english">{say('打开我的单词本','Open my wordbook')}</a>:<LearnerSignIn returnTo="#settings"/>}
+    </div></section>
+    {signedIn&&<LearnerNotebook kind="topic"/>}
+    <section className="settings-card"><div><h2>{say('个人 ChatGPT 套餐','Personal ChatGPT plan')}</h2>
+      <p>{say('Clarity 尚未开通使用个人 ChatGPT 套餐的站内 AI。','In-site AI using your own ChatGPT plan is not yet available.')}</p>
+    </div></section>
+    {owner&&<a className="secondary" href="/api/export">{say('导出原有学习记录','Export existing learning records')}</a>}
+  </>;
 }

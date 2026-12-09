@@ -10,6 +10,7 @@ import { createSession, exportData, getSession, progressList, record, saveSessio
 import { assess, aiConnection, codexLoginConnection } from './coach.ts';
 import {cloudSettings,cloudAuthorized} from './cloud-access.ts';
 import {MacPairing} from './mac-pairing.ts';
+import {learnerNotebook} from './learner-notebook.ts';
 import {aiEvents,macEvents,speechEvents} from './bridge-events.ts';
 import {bridgeHeartbeat,claimAIJob,completeAIJob,hasAIWork} from './cloud-ai.ts';
 import {hasSpeechWork} from './english-audio.ts';
@@ -130,6 +131,10 @@ const server = createServer(async (req, res) => {
       }
       if (req.method !== 'POST') { send(res, 404, { error: 'Not found' }); return; }
       if (!origins.has(req.headers.origin ?? '') || req.headers['x-clarity-request'] !== '1' || !req.headers['content-type']?.startsWith('application/json')) { send(res, 403, { error: 'Only requests from the local application are accepted' }); return; }
+      if (cloud.enabled && url.pathname.startsWith('/api/learner/')) {
+        const input = await body(req,12000);
+        send(res,200,learnerNotebook(req.headers['x-clarity-learner'],url.pathname.slice('/api/learner/'.length),input));return;
+      }
       const input = await body(req,url.pathname==='/api/english/ocr'?visionBodyLimit:100000);
       if(cloud.enabled && url.pathname==='/api/codex/mac/pair'){send(res,200,macPairing.issue());return;}
       if(url.pathname==='/api/english/ocr'){send(res,200,await transcribeImage(input));return;}

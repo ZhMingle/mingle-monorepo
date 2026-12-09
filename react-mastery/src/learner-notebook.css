@@ -1,0 +1,10 @@
+.learner-notebook {background:var(--paper,#fff);border:1px solid #dde2d4;border-radius:12px;padding:clamp(18px,3vw,32px);margin:16px 0}
+.learner-notebook h2 {margin:0 0 16px}
+.learner-notebook form,.learner-notebook label {display:grid;gap:8px}
+.learner-notebook form {max-width:48rem;gap:14px}
+.learner-notebook input,.learner-notebook textarea {font:inherit;border:1px solid #bac4b4;border-radius:6px;padding:9px;background:white;color:inherit}
+.learner-notebook form button {justify-self:start}
+.learner-notebook ul {list-style:none;padding:0}
+.learner-notebook li {padding:14px 0;border-top:1px solid #e1e5dc;display:grid;gap:8px;overflow-wrap:anywhere}
+.learner-notebook li button {justify-self:start}
+.learner-notebook details p {white-space:pre-wrap}

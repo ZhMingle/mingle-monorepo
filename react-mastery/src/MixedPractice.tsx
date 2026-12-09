@@ -1,3 +1,4 @@
+import {LearnerNotebook,LearnerSignIn} from './LearnerNotebook.tsx';
 import TopicImportance from './TopicImportance.tsx';
 import CodeDiff from './CodeDiff.tsx';
 import CodeBlock from './CodeBlock.tsx';
@@ -22,7 +23,7 @@ import './topic-practice.css';
 import { findLearningPath } from '../shared/paths.ts';
 import { topicNeighbors } from '../shared/learning-progress.ts';
 
-export default function MixedPractice({topic,pathId,reloadProgress,progress}:{topic:PathTopic;pathId:string;reloadProgress:()=>void;progress:Record<string,TopicProgress>}){
+export default function MixedPractice({topic,pathId,reloadProgress,progress,webAccount}:{webAccount?:'member'|'guest';topic:PathTopic;pathId:string;reloadProgress:()=>void;progress:Record<string,TopicProgress>}){
   const {language,t}=useLanguage();const say=(en:string,zh:string)=>language==='zh'?zh:en;
   const [rawPayload,setPayload]=useState<StudyPayload|null>(null);const [loading,setLoading]=useState(true);
   const [loadRetry,setLoadRetry]=useState(0);
@@ -153,10 +154,12 @@ export default function MixedPractice({topic,pathId,reloadProgress,progress}:{to
       <span>{journey.index+1}/{journey.topics.length}</span><TopicDirectory path={path} current={topic.id} progress={progress} disabled={!!busy} onNavigate={id=>void openTopic(id)}/>
       {journey.next&&<button disabled={!!busy} onClick={()=>void continueTopic()}>{say('Next topic','下一知识点')} →</button>}
     </nav>
+    {webAccount==='member'&&<LearnerNotebook key={topic.id} kind="topic" topicId={topic.id}/>}
+    {webAccount==='guest'&&<LearnerSignIn returnTo={location.hash}/>}
     {error&&<div role="alert" className="tp-error">{error}<button disabled={!!busy} onClick={()=>session?void action('load'):setLoadRetry(value=>value+1)}>{say('Reload saved practice','重新读取练习')}</button></div>}
     {translating&&<p role="status">{say('Preparing the selected language in the background. The original exercise is available below.','正在后台准备所选语言，下方可先阅读原题。')}</p>}
     {translationError&&<div role="alert" className="tp-error">{say('Translation failed: ','翻译未完成：')}{translationError}<button onClick={retryTranslation}>{say('Retry translation','重试翻译')}</button></div>}
-    {loading?<p role="status">{say('Loading saved exercises…','正在读取题目…')}</p>:!session?!error&&<div className="tp-card"><h2>{browsing?say('Learning goal','学习目标'):marketing?say('Choose, then solve the case.','先选择，再分析案例。'):response?say('Choose, then tell your story.','先选择，再讲述你的经历。'):say('Choose, then build.','先选择，再写代码。')}</h2>{browsing?<><p>{topic.goal[language]}</p><h3>{say('Test your understanding','验证理解')}</h3><p>{topic.check[language]}</p><a href={topic.source} target="_blank" rel="noreferrer">{say('Official reference ↗','官方资料 ↗')}</a><p className="tp-meta">{say('Personal exercises, AI and learning records require the owner’s sign-in.','个人练习、AI 与学习记录需要本人登录。')}</p></>:<button className="tp-primary" disabled={!!busy} onClick={()=>void action('new')}>{busy?say('Preparing exercises…','正在准备题目…'):say('Start practice','开始练习')}</button>}</div>:lesson&&<>
+    {loading?<p role="status">{say('Loading saved exercises…','正在读取题目…')}</p>:!session?!error&&<div className="tp-card"><h2>{browsing?say('Learning goal','学习目标'):marketing?say('Choose, then solve the case.','先选择，再分析案例。'):response?say('Choose, then tell your story.','先选择，再讲述你的经历。'):say('Choose, then build.','先选择，再写代码。')}</h2>{browsing?<><p>{topic.goal[language]}</p><h3>{say('Test your understanding','验证理解')}</h3><p>{topic.check[language]}</p><a href={topic.source} target="_blank" rel="noreferrer">{say('Official reference ↗','官方资料 ↗')}</a></>:<button className="tp-primary" disabled={!!busy} onClick={()=>void action('new')}>{busy?say('Preparing exercises…','正在准备题目…'):say('Start practice','开始练习')}</button>}</div>:lesson&&<>
 
 
       <div className="tp-practice-controls"><nav className="tp-tabs" aria-label={say('Question types','题型')}><button aria-pressed={showLesson} disabled={!!busy} onClick={()=>setShowLesson(true)}>{say('Explanation & example','讲解与示例')}</button>{studyKinds.map(k=><button key={k} aria-pressed={!showLesson&&current===k} disabled={!!busy} onClick={()=>void navigate(k)}>{labels[k]}{payload.completed.includes(k)&&<span className="tp-tab-complete">{say('Done','已完成')}</span>}</button>)}</nav><div className="tp-toolbar"><span role="status">{payload.completed.length}/2 {say('completed','已完成')}{payload.supported?` · ${say('with support','含辅助练习')}`:''}</span><button disabled={!!busy} onClick={()=>void action('new')}>{say('New variation · Codex','换一组题 · 使用额度')}</button></div></div>

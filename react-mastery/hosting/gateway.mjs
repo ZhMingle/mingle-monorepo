@@ -32,7 +32,11 @@ export function createGateway(assets, visitor) {
         return new Response(request.method === 'HEAD' ? null : body, {headers});
       }
       if (!path.startsWith('/api/')) return json({error:'Not found'},404);
-      if (!owner) {
+      const notebook = ['/api/learner/list','/api/learner/save','/api/learner/review'].includes(path);
+      if (notebook) {
+        if (!id) return json({error:'Please sign in. / 请先登录。'},401);
+        if (request.method !== 'POST' || request.headers.get('origin') !== url.origin || request.headers.get('x-clarity-request') !== '1' || !request.headers.get('content-type')?.startsWith('application/json')) return json({error:'Only requests from Clarity are accepted'},403);
+      } else if (!owner) {
         if (request.method === 'GET' && path === '/api/bootstrap') return json({...visitor.bootstrap(),workspaceAccess:id?'other-account':'signed-out'});
         if (request.method === 'GET' && path === '/api/english') return json({cards:[]});
         if (request.method === 'GET' && path === '/api/english/speech/status') return json({ready:false,model:'kokoro-local-v1'});
@@ -61,6 +65,10 @@ export function createGateway(assets, visitor) {
       const headers = new Headers(request.headers);
       for (const name of [...headers.keys()]) if (name === 'cookie' || name === 'authorization' || name === 'host' || name.startsWith('oai-') || name.startsWith('x-clarity-') && !['x-clarity-request','x-clarity-language'].includes(name)) headers.delete(name);
       headers.set('X-Clarity-Proxy-Key', env.CLARITY_PROXY_KEY);
+      if (notebook) {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
+        headers.set('X-Clarity-Learner', Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join(''));
+      }
       try {
         const upstream = await fetch(target, {method:request.method,headers,body:['GET','HEAD'].includes(request.method)?undefined:request.body,redirect:'manual'});
         if (statusOnly && upstream.ok) {
