@@ -19,6 +19,19 @@ test('batch inputs preserve phrases, normalize duplicates, and validate everythi
   assert.equal(englishBatchInput('take in; root','shared sentence')[1].context,'shared sentence');
 });
 
+test('empty list fields do not block valid cards or change comma grouping',async()=>{
+  const clean=englishBatchInput('main, major');
+  for(const input of ['main, major;', '； main, major； ;', 'main, major;\n；']){
+    assert.deepEqual(englishBatchInput(input),clean);
+    const groups=await planEnglishCards(input,async<T>()=>({groups:[[{index:0,text:'main'},{index:0,text:'major'}]]}) as T);
+    assert.deepEqual(groups.map(item=>item.comparison),[['main','major']]);
+  }
+  assert.deepEqual(englishBatchInput('main; ; major；').map(item=>item.query),['main','major']);
+  assert.throws(()=>englishBatchInput('; ；\n;'),/请输入单词或表达/);
+  assert.equal(englishBatchInput('; '+ 'x'.repeat(300)+' ;')[0].query.length,300);
+  assert.throws(()=>englishBatchInput('main; ;'+'x'.repeat(301) +';'),/1–300/);
+});
+
 test('subtitle wraps stay together and whole-passage mode never treats slashes as vocabulary separators',async()=>{
   const wrapped="Really?\nOh, yeah.\nOh, well- in-that /\ncase, it's very gritty, and lumpy.\nAnd-as for /\nthe bread, need I say more?";
   const intact=wrapped.replace(/\s+/g,' ');assert.deepEqual(englishBatchInput(wrapped).map(item=>item.query),[intact]);

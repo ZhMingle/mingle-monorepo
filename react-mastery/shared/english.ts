@@ -73,7 +73,7 @@ function batchLine(line:string):string[]{
       remaining=remaining.slice(first.length+1);
     }
     return [...parts,remaining];
-  });
+  }).map(query=>query.trim()).filter(Boolean);
 }
 
 export function englishBatchInput(value:string,context='',mode:'auto'|'passage'='auto'){
