@@ -51,7 +51,7 @@ export default function EnglishImageInput({image,onImage,onText}:{image:File|nul
     finally{if(ticket===generation.current){setReading(null);cancelJob.current=null;}}
   }
   return <div className="english-image-input">
-    <div className="english-image-tools"><button type="button" className="secondary" onClick={()=>picker.current?.click()}><ImagePlus size={16}/>{say('选择图片识字','Read text from image')}</button><small>{say('也可直接粘贴截图 · 英文 / 简体中文','Or paste a screenshot · English / Simplified Chinese')}</small><input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/webp" aria-label={say('选择识别文字的图片','Choose an image to read')} onChange={event=>{const file=event.currentTarget.files?.[0];if(file)onImage(file);event.currentTarget.value='';}}/></div>
+    <div className="english-image-tools"><button type="button" className="secondary" onClick={()=>picker.current?.click()}><ImagePlus size={16}/>{say('选择图片识字','Read text from image')}</button><input ref={picker} hidden type="file" accept="image/png,image/jpeg,image/webp" aria-label={say('选择识别文字的图片','Choose an image to read')} onChange={event=>{const file=event.currentTarget.files?.[0];if(file)onImage(file);event.currentTarget.value='';}}/></div>
     {image&&<div className="english-image-preview">
       <div className="english-image-preview-heading"><strong>{say('图片文字识别','Text from image')}</strong><button type="button" className="icon-button" aria-label={say('取消图片识别','Cancel image recognition')} onClick={()=>onImage(null)}><X size={17}/></button></div>
       {preview&&<img src={preview} alt={say('待识别的图片','Image to read')}/>}

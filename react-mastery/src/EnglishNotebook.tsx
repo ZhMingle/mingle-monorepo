@@ -1,5 +1,5 @@
 import {useEffect,useState,useRef} from 'react';
-import {ArrowDownToLine,ArrowUpRight,BookOpen,Check,LoaderCircle,Search,Sparkles,Star,Maximize2,X,GalleryHorizontalEnd} from 'lucide-react';
+import {ArrowDownToLine,ArrowUpRight,BookOpen,LoaderCircle,Search,Sparkles,Star,Maximize2,X,GalleryHorizontalEnd} from 'lucide-react';
 import {request} from './api.ts';
 import {useLanguage} from './language.tsx';
 import type {EnglishCard,EnglishLookupItem} from '../shared/english.ts';
@@ -18,6 +18,8 @@ import type {SpeechSelection} from './english-playback.ts';
 import {searchEnglishCards,visibleEnglishCard} from './english-search.ts';
 import type {EnglishCardFilter} from './english-search.ts';
 import './english-notebook.css';
+
+type LookupResult = EnglishLookupItem & {status:'saved'|'opened'|'failed';error?:string};
 
 export function EnglishNotebookHeading(){
   const {language}=useLanguage();
@@ -53,7 +55,6 @@ export default function EnglishNotebook(){
     });
   }
   const [query,setQuery]=useState('');
-  const [inputMode,setInputMode]=useState<'auto'|'passage'>('auto');
   const [ocrImage,setOcrImage]=useState<File|null>(null);
   const queryRevision=useRef(0);
   function editQuery(value:string){queryRevision.current++;setQuery(value);}
@@ -65,10 +66,9 @@ export default function EnglishNotebook(){
   const [working,setWorking]=useState(false);
   const running=useRef(false);
   const queryInput=useRef<HTMLTextAreaElement>(null);
-  const [batch,setBatch]=useState<(EnglishLookupItem&{status:'pending'|'working'|'done'|'failed';error?:string})[]>([]);
+  const [results,setResults]=useState<LookupResult[]>([]);
   const [editing,setEditing]=useState(false);
   const [error,setError]=useState('');
-  const [notice,setNotice]=useState('');
   const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
   const [voiceURI,setVoiceURI]=useState(()=>{try{return localStorage.getItem('clarity.englishVoice')||'';}catch{return '';}});
   const [speechRate,setSpeechRate]=useState(1);
@@ -112,32 +112,29 @@ export default function EnglishNotebook(){
   const todayCount=cards.filter(c=>new Date(c.createdAt).toDateString()===today).length;
   async function lookup(value=query,retry:EnglishLookupItem|false=false,remind=true){
     if(loading||running.current||!value.trim())return;
-    running.current=true;setWorking(true);setError('');setNotice('');
-    if(!retry){setQuery(value);setBatch([]);}
+    running.current=true;setWorking(true);setError('');
+    if(!retry){setQuery(value);setResults([]);}
     const submittedRevision=queryRevision.current;
     let completed=0;const reminders:EnglishCard[]=[];
     if(remind)resetPlayback();
     try{
-      let items:EnglishLookupItem[]=retry?[retry]:englishBatchInput(value,'',inputMode);
+      let items:EnglishLookupItem[]=retry?[retry]:englishBatchInput(value);
       if(!retry&&needsEnglishPlan(items)){
-        setNotice(text('正在整理知识点…','Organizing learning points…'));
-        ({items}=await request<{items:EnglishLookupItem[]}>('english/plan',{value,mode:inputMode}));
-        setNotice('');
+        ({items}=await request<{items:EnglishLookupItem[]}>('english/plan',{value,mode:'auto'}));
       }
-      if(retry)setBatch(old=>old.map(item=>item.query===retry.query?{...item,status:'pending',error:undefined}:item));
-      else setBatch(items.map(item=>({...item,status:'pending'})));
       for(const item of items){
-        const update=(status:'working'|'done'|'failed',error?:string)=>setBatch(old=>old.map(row=>row.query===item.query?{...row,status,error}:row));
-        update('working');
+        const finish=(status:LookupResult['status'],error?:string)=>{
+          const result={...item,status,error};
+          setResults(old=>retry?old.map(row=>row.query===item.query?result:row):[...old,result]);
+        };
         try{
           const {card,cached}=await request<{card:EnglishCard;cached:boolean}>('english/lookup',{query:item.query,context:item.context,comparison:item.comparison});
-          setCards(old=>[card,...old.filter(c=>c.id!==card.id)]);setSelected(card.id);completed++;update('done');
+          setCards(old=>[card,...old.filter(c=>c.id!==card.id)]);setSelected(card.id);completed++;finish(cached?'opened':'saved');
           if(remind&&cached&&[card.term,card.query].some(value=>englishTermKey(value)===englishTermKey(item.query)))reminders.push(card);
-        }catch(e){update('failed',(e as Error).message);}
+        }catch(e){finish('failed',(e as Error).message);}
       }
       if(!retry&&completed===items.length)setQuery(current=>queryRevision.current===submittedRevision&&current===value?'':current);
-      setNotice(text(`已保存／打开 ${completed} 张卡片，失败项可单独重试。`,`Saved or opened ${completed} cards. Failed items can be retried individually.`));
-    }catch(e){setNotice('');setError((e as Error).message);}finally{running.current=false;setWorking(false);}
+    }catch(e){setError((e as Error).message);}finally{running.current=false;setWorking(false);}
     if(reminders.length&&mounted.current)ensurePlayer().sequence(reminders.map(card=>({key:playbackKey(card.id,'term'),cardId:card.id,part:'reminder',text:card.term,label:card.term})),speechOptions());
   }
   async function favorite(card:EnglishCard){
@@ -172,23 +169,31 @@ export default function EnglishNotebook(){
     </div>);
   const playbackFeedback=<EnglishPlaybackNotice playback={playback} onRetry={()=>player.current?.retry()} onDismiss={resetPlayback}/>;
   return <div className="english-notebook">
-    <section className="english-search-panel" aria-labelledby="english-search-title">
-      <div className="english-search-heading"><div><span className="english-kicker"><Sparkles size={15}/>{text('今天遇到了什么？','What did you come across today?')}</span><h2 id="english-search-title">{text('单词、短语、原句，都能记下来。','Save words, phrases or whole sentences.')}</h2></div><a className="secondary" href="/api/english/export"><ArrowDownToLine size={16}/>{text('导出卡片','Export cards')}</a></div>
-      <form onSubmit={e=>{e.preventDefault();void lookup();}}>
-        <label className="english-input-mode">{text('输入内容','Input type')} <select value={inputMode} onChange={event=>setInputMode(event.target.value as 'auto'|'passage')}><option value="auto">{text('自动分辨单词列表与原句','Auto · vocabulary list or sentence')}</option><option value="passage">{text('整段原句：不拆分，提炼句中难词','Whole passage · keep together and explain vocabulary')}</option></select></label>
-        <div className="english-entry-row"><div className="english-query"><textarea ref={queryInput} aria-label={text('输入单词、短语或英文原句','Enter words, phrases or English sentences')} maxLength={10000} rows={2} value={query} onChange={e=>editQuery(e.target.value)} onPaste={event=>{const image=clipboardImage(event.clipboardData.items);if(image){event.preventDefault();setOcrImage(image);}}}
+    <section className="english-search-panel" aria-label={text('添加英语卡片','Add English cards')}>
+      <form className="english-entry-row" onSubmit={e=>{e.preventDefault();void lookup();}}>
+        <div className="english-query"><textarea ref={queryInput} aria-label={text('输入单词、短语或英文原句','Enter words, phrases or English sentences')} maxLength={10000} rows={2} value={query} onChange={e=>editQuery(e.target.value)} onPaste={event=>{const image=clipboardImage(event.clipboardData.items);if(image){event.preventDefault();setOcrImage(image);}}}
           onKeyDown={event=>{
             if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||event.keyCode===229||working)return;
             event.preventDefault();
             if(!event.repeat&&!loading&&!working&&query.trim())event.currentTarget.form?.requestSubmit();
-          }} placeholder={working?text('可以继续输入下一批单词、短语或原句…','Keep typing the next words, phrases or sentences…'):text('每行一个单词、短语或原句，也可以用分号分隔…','Enter one word, phrase or sentence per line, or use semicolons…')} required/>{query&&<button type="button" className="english-clear" aria-label={text('清空输入','Clear input')} title={text('清空输入','Clear input')} onClick={()=>{editQuery('');setError('');setNotice('');queryInput.current?.focus();}}><X size={18}/></button>}</div><button type="submit" className="dark-button english-generate-button" disabled={loading||working||!query.trim()}>{working?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {working?text('正在生成…','Generating…'):text('生成并保存卡片','Generate & save cards')}</button></div>
+          }} placeholder={text('输入单词、短语或原句…','Enter words, phrases or sentences…')} required/>{query&&<button type="button" className="english-clear" aria-label={text('清空输入','Clear input')} title={text('清空输入','Clear input')} onClick={()=>{editQuery('');setError('');queryInput.current?.focus();}}><X size={18}/></button>}</div>
+        <div className="english-entry-actions">
+          <a className="secondary" href="/api/english/export"><ArrowDownToLine size={16}/>{text('导出卡片','Export cards')}</a>
+          <button type="submit" className="dark-button english-generate-button" disabled={loading||working||!query.trim()}>{working?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {working?text('正在生成…','Generating…'):text('生成卡片','Generate cards')}</button>
+        </div>
       </form>
       <EnglishImageInput image={ocrImage} onImage={setOcrImage} onText={value=>{editQuery(appendOcrText(query,value));setOcrImage(null);queryInput.current?.focus();}}/>
-      <div className="english-search-foot"><span><strong>{todayCount}</strong> {text('张今日新卡片','new today')}<i/> <strong>{cards.length}</strong> {text('张积累','in your notebook')}</span></div>
+      <div className="english-card-counts"><span>{text('今日','Today')} <strong>{todayCount}</strong></span><span>{text('累计','Total')} <strong>{cards.length}</strong></span></div>
+      <div className="english-entry-results" aria-live="polite" aria-relevant="additions text">
+        {results.length>0&&<ul>{results.map(item=><li key={item.query}>
+          <strong>{item.query}</strong>
+          <span>{item.status==='failed'?text('生成失败','Failed'):item.status==='opened'?text('已打开','Opened'):text('已保存','Saved')}</span>
+          {item.error&&<span>{item.error}</span>}
+          {item.status==='failed'&&<button type="button" className="secondary" disabled={working} onClick={()=>void lookup(item.query,item)}>{text('重试此项','Retry this item')}</button>}
+        </li>)}</ul>}
+      </div>
     </section>
-    {batch.length>0&&<section className="english-batch" aria-label={text('生成进度','Generation progress')}><p role="status">{text('生成进度','Progress')}：{batch.filter(item=>item.status==='done'||item.status==='failed').length}/{batch.length} · {text('已保存／打开','Saved or opened')} {batch.filter(item=>item.status==='done').length}</p><ul>{batch.map(item=><li key={item.query}><strong>{item.query}</strong><span>{({pending:text('等待生成','Queued'),working:text('正在生成…','Generating…'),done:text('已保存／打开','Saved or opened'),failed:text('生成失败','Failed')})[item.status]}</span>{item.error&&<span role="alert">{item.error}</span>}{item.status==='failed'&&<button disabled={working} onClick={()=>void lookup(item.query,item)}>{text('重试此项','Retry this item')}</button>}</li>)}</ul></section>}
     {error&&<div className="error-banner" role="alert"><span>{error}</span>{loading?null:<button onClick={()=>void load()}>{text('刷新卡片库','Reload notebook')}</button>}</div>}
-    {notice&&<p className="english-status" role="status"><Check size={16}/>{notice}</p>}
     <div className="english-library-heading"><h2><BookOpen size={20}/>{text('我的英语积累','My English notebook')}</h2><div className="english-library-actions">{(enriching||enrichError)&&<button className="secondary" disabled={enriching} title={enrichError} onClick={()=>void enrichLibrary()}>{enriching?<LoaderCircle size={16} className="spin"/>:<Sparkles size={16}/>} {enriching?text(`整理语块 ${enrichProgress.done}/${enrichProgress.total}`,`Preparing chunks ${enrichProgress.done}/${enrichProgress.total}`):text('继续整理语块','Retry chunk preparation')}</button>}<button className="secondary" disabled={!visible.length} onClick={enterReview}><GalleryHorizontalEnd size={17}/>{text('过卡片','Review cards')}</button><button ref={wallEntry} className="secondary" onClick={enterWall}><Maximize2 size={17}/>{text('全屏卡片','Full-screen cards')}</button></div></div>
     {enrichError&&<p className="english-status" role="alert">{enrichError}</p>}
     {!wallOpen&&!reviewOpen&&<>{voiceSettings}{playbackFeedback}</>}
@@ -196,7 +201,7 @@ export default function EnglishNotebook(){
       <aside className="english-card-list" aria-label={text('已保存的英语卡片','Saved English cards')}>
         <label className="english-filter"><Search size={16}/><input value={filter} onChange={e=>changeFilter(e.target.value)} placeholder={text('搜索已存的卡片','Search saved cards')} aria-label={text('搜索已存的卡片','Search saved cards')}/></label>
         <div className="english-tabs" role="group" aria-label={text('筛选卡片','Filter cards')}>{(['all','word','expression','favorite'] as const).map(id=><button key={id} aria-pressed={tab===id} className={tab===id?'active':''} onClick={()=>changeTab(id)}>{({all:text('全部','All'),word:text('单词','Words'),expression:text('表达','Phrases'),favorite:text('收藏','Starred')})[id]}</button>)}</div>
-        <div className="english-card-scroll" ref={cardList}>{loading?<p role="status" className="english-list-empty">{text('正在读取卡片…','Loading cards…')}</p>:visible.length?visible.map(card=><button className={`english-card-item ${active?.id===card.id?'active':''}`} key={card.id} aria-pressed={active?.id===card.id} onClick={()=>{if(playback.part==='reminder')resetPlayback();setSelected(card.id);setSearchSelected(card.id);setNotice('');}}><span><strong lang="en">{displayNumbers.get(card.id)} · {englishTitle(card)}</strong>{card.favorite&&<Star size={14} fill="currentColor"/>}</span><p>{englishMeaning(card)}</p><small>{card.partOfSpeech??(card.kind==='word'?text('词汇语块','Vocabulary chunk'):text('表达语块','Expression chunk'))} · {new Date(card.createdAt).toLocaleDateString(zh?'zh-CN':'en-NZ',{month:'short',day:'numeric'})}</small></button>):<p className="english-list-empty">{cards.length?text('没有符合筛选条件的卡片。','No matching cards.'):text('查过的词和表达会自动出现在这里。','Your words and expressions will appear here.')}</p>}</div>
+        <div className="english-card-scroll" ref={cardList}>{loading?<p role="status" className="english-list-empty">{text('正在读取卡片…','Loading cards…')}</p>:visible.length?visible.map(card=><button className={`english-card-item ${active?.id===card.id?'active':''}`} key={card.id} aria-pressed={active?.id===card.id} onClick={()=>{if(playback.part==='reminder')resetPlayback();setSelected(card.id);setSearchSelected(card.id);}}><span><strong lang="en">{displayNumbers.get(card.id)} · {englishTitle(card)}</strong>{card.favorite&&<Star size={14} fill="currentColor"/>}</span><p>{englishMeaning(card)}</p><small>{card.partOfSpeech??(card.kind==='word'?text('词汇语块','Vocabulary chunk'):text('表达语块','Expression chunk'))} · {new Date(card.createdAt).toLocaleDateString(zh?'zh-CN':'en-NZ',{month:'short',day:'numeric'})}</small></button>):<p className="english-list-empty">{cards.length?text('没有符合筛选条件的卡片。','No matching cards.'):text('查过的词和表达会自动出现在这里。','Your words and expressions will appear here.')}</p>}</div>
       </aside>
       {active?<EnglishCardDetail key={active.id} playback={playback} card={active} number={displayNumbers.get(active.id)} editing={editing} working={working} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>void lookup(term,false,false)}/>:<div className="english-welcome"><span className="english-welcome-icon"><BookOpen size={32}/></span><span className="english-kicker">YOUR EVERYDAY WORDS</span><h2>{text('从今天遇到的那个词开始。','Start with a word from your day.')}</h2><p>{text('不必一次学很多。把看过却不会用的表达留在这里，下次遇到，就熟悉一点。','You don’t need a long word list. Save an expression you want to use, and get a little more familiar with it.')}</p><div>{['figure out','I’m down','take your time'].map(term=><button key={term} disabled={working} onClick={()=>void lookup(term,false,false)}>{term}<ArrowUpRight size={14}/></button>)}</div><small>{text('每张卡片：简短意思 · 使用场景 · 例句 · 一个易错点','Each card: meaning · usage · examples · one common pitfall')}</small></div>}
     </div>
