@@ -179,7 +179,7 @@ export default function EnglishNotebook(){
           }} placeholder={text('输入单词、短语或原句…','Enter words, phrases or sentences…')} required/>{query&&<button type="button" className="english-clear" aria-label={text('清空输入','Clear input')} title={text('清空输入','Clear input')} onClick={()=>{editQuery('');setError('');queryInput.current?.focus();}}><X size={18}/></button>}</div>
         <div className="english-entry-actions">
           <a className="secondary" href="/api/english/export"><ArrowDownToLine size={16}/>{text('导出卡片','Export cards')}</a>
-          <button type="submit" className="dark-button english-generate-button" disabled={loading||working||!query.trim()}>{working?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {working?text('正在生成…','Generating…'):text('生成卡片','Generate cards')}</button>
+          <button type="submit" className="dark-button english-generate-button" aria-busy={working} disabled={loading||working||!query.trim()}>{working?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {working?text('正在生成…','Generating…'):text('生成卡片','Generate cards')}</button>
         </div>
       </form>
       <EnglishImageInput image={ocrImage} onImage={setOcrImage} onText={value=>{editQuery(appendOcrText(query,value));setOcrImage(null);queryInput.current?.focus();}}/>

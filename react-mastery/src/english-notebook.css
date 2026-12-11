@@ -32,6 +32,7 @@
   gap: 8px;
 }
 .english-entry-actions > * { justify-content: center; }
+.english-entry-actions .english-generate-button:disabled[aria-busy="false"] { cursor: default; }
 .english-card-counts {
   display: flex;
   align-items: center;
