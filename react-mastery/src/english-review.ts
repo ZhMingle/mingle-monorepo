@@ -2,6 +2,7 @@ import {englishTitle} from '../shared/english.ts';
 import type {EnglishCard} from '../shared/english.ts';
 import {playbackKey} from './english-playback.ts';
 import type {SpeechSelection} from './english-playback.ts';
+export function reviewSettings(){try{const saved=JSON.parse(localStorage.getItem('clarity.englishReview')??'{}');return {repetitions:Number.isInteger(saved.repetitions)&&saved.repetitions>=1&&saved.repetitions<=20?saved.repetitions:3,automatic:saved.automatic===true,britishRotation:saved.britishRotation!==false};}catch{return {repetitions:3,automatic:false,britishRotation:true};}}
 export function reviewQueue(cards:EnglishCard[],start:number,repetitions:number,automatic:boolean,firstRepeat=1,voices:readonly string[]=[]):SpeechSelection[]{
   if(!Number.isInteger(repetitions)||repetitions<1||repetitions>20||!Number.isInteger(start)||start<0||start>=cards.length||!Number.isInteger(firstRepeat)||firstRepeat<1||firstRepeat>repetitions)throw new Error('Invalid review settings.');
   const voiceOffset=voices.length?Math.floor(Math.random()*voices.length):0;

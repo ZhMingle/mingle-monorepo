@@ -6,16 +6,15 @@ import type {EnglishCard} from '../shared/english.ts';
 import type {PlaybackState,SpeechSelection} from './english-playback.ts';
 import {playbackKey} from './english-playback.ts';
 import {britishSpeechVoices} from '../shared/english-audio.ts';
-import {reviewQueue} from './english-review.ts';
+import {reviewQueue,reviewSettings} from './english-review.ts';
 import NotebookDialog from './NotebookDialog.tsx';
 import EnglishAudioButton from './EnglishAudioButton.tsx';
 import {useLanguage} from './language.tsx';
 import './english-review.css';
 
-function settings(){try{const saved=JSON.parse(localStorage.getItem('clarity.englishReview')??'{}');return {repetitions:Number.isInteger(saved.repetitions)&&saved.repetitions>=1&&saved.repetitions<=20?saved.repetitions:3,automatic:saved.automatic===true,britishRotation:saved.britishRotation!==false};}catch{return {repetitions:3,automatic:false,britishRotation:true};}}
 export default function EnglishReview({cards,numbers,initialId,playback,feedback,neural=true,onSequence,onStop,onExit}:{cards:EnglishCard[];numbers:Map<string,number>;initialId:string;playback:PlaybackState;feedback:ReactNode;neural?:boolean;onSequence:(items:SpeechSelection[])=>void;onStop:()=>void;onExit:()=>void}){
   const {language}=useLanguage(),zh=language==='zh',text=(cn:string,en:string)=>zh?cn:en;
-  const [preferences,setPreferences]=useState(settings),[index,setIndex]=useState(()=>Math.max(0,cards.findIndex(card=>card.id===initialId))),[completed,setCompleted]=useState(0),[revealed,setRevealed]=useState(false),[paused,setPaused]=useState(false);
+  const [preferences,setPreferences]=useState(reviewSettings),[index,setIndex]=useState(()=>Math.max(0,cards.findIndex(card=>card.id===initialId))),[completed,setCompleted]=useState(0),[revealed,setRevealed]=useState(false),[paused,setPaused]=useState(false);
   const card=cards[index],current=playback.cardId===card.id&&playback.iteration!==undefined;
   const active=current&&['loading','speaking','done'].includes(playback.phase);
   const completedNow=current&&playback.phase==='done'&&playback.iterationComplete!==false?playback.iteration!:completed;

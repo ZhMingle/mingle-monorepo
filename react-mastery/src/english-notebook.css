@@ -32,7 +32,10 @@
   gap: 8px;
 }
 .english-entry-actions > * { justify-content: center; }
-.english-entry-actions .english-generate-button:disabled[aria-busy="false"] { cursor: default; }
+.english-entry-actions .english-generate-button:disabled { cursor: default; }
+.english-generation-queue { display: flex; flex: 1 1 180px; flex-wrap: wrap; gap: 6px 12px; min-width: 0; max-height: 6rem; overflow: auto; }
+.english-generation-queue:empty { display: none; }
+.english-generation-queue span { max-width: 100%; overflow-wrap: anywhere; color: #43583a; font-size: 14px; }
 .english-card-counts {
   display: flex;
   align-items: center;

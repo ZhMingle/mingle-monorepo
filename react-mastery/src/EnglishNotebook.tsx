@@ -8,10 +8,12 @@ import {englishVoices,isNaturalVoice} from './english-speech.ts';
 import {createEnglishPlayback,idlePlayback,playbackKey} from './english-playback.ts';
 import type {PlaybackState} from './english-playback.ts';
 import EnglishAudioButton,{EnglishPlaybackNotice} from './EnglishAudioButton.tsx';
-import {speechVoices,validSpeechVoice,type SpeechVoice,type SpeechClip} from '../shared/english-audio.ts';
+import {britishSpeechVoices,speechVoices,validSpeechVoice,type SpeechVoice} from '../shared/english-audio.ts';
 import EnglishCardDetail from './EnglishCardDetail.tsx';
 import EnglishCardWall from './EnglishCardWall.tsx';
 import EnglishReview from './EnglishReview.tsx';
+import {reviewSettings} from './english-review.ts';
+import {createReviewAudioCache} from './english-review-audio.ts';
 import EnglishImageInput from './EnglishImageInput.tsx';
 import {appendOcrText,clipboardImage} from './english-ocr.ts';
 import type {SpeechSelection} from './english-playback.ts';
@@ -19,7 +21,7 @@ import {searchEnglishCards,visibleEnglishCard} from './english-search.ts';
 import type {EnglishCardFilter} from './english-search.ts';
 import './english-notebook.css';
 
-type LookupResult = EnglishLookupItem & {status:'saved'|'opened'|'failed';error?:string};
+type LookupResult = EnglishLookupItem & {id:number;plan:boolean;status:'queued'|'generating'|'saved'|'opened'|'failed';error?:string};
 
 export function EnglishNotebookHeading(){
   const {language}=useLanguage();
@@ -40,8 +42,9 @@ export default function EnglishNotebook(){
   const cardList=useRef<HTMLDivElement>(null);
   const returnPosition=useRef({x:0,y:0,list:0});
   function resetPlayback(){player.current?.stop();}
-  function enterReview(){resetPlayback();setReviewOpen(true);}
-  function exitReview(){resetPlayback();setReviewOpen(false);}
+  const reviewDeck=useRef<EnglishCard[]>([]);
+  function enterReview(){resetPlayback();reviewDeck.current=visible;setReviewOpen(true);}
+  function exitReview(){resetPlayback();reviewDeck.current=[];setReviewOpen(false);}
   function enterWall(){
     returnPosition.current={x:window.scrollX,y:window.scrollY,list:cardList.current?.scrollTop??0};
     resetPlayback();setWallOpen(true);
@@ -56,17 +59,18 @@ export default function EnglishNotebook(){
   }
   const [query,setQuery]=useState('');
   const [ocrImage,setOcrImage]=useState<File|null>(null);
-  const queryRevision=useRef(0);
-  function editQuery(value:string){queryRevision.current++;setQuery(value);}
   const [filter,setFilter]=useState('');
   const [tab,setTab]=useState<EnglishCardFilter>('all');
   function changeFilter(value:string){setFilter(value);setSearchSelected('');setSelected('');}
   function changeTab(value:EnglishCardFilter){setTab(value);setSearchSelected('');setSelected('');}
   const [loading,setLoading]=useState(true);
-  const [working,setWorking]=useState(false);
-  const running=useRef(false);
+  const nextJobId=useRef(0);
+  const lookupQueue=useRef(Promise.resolve());
   const queryInput=useRef<HTMLTextAreaElement>(null);
   const [results,setResults]=useState<LookupResult[]>([]);
+  const pendingResults=results.filter(item=>item.status==='queued'||item.status==='generating');
+  const finishedResults=results.filter(item=>item.status!=='queued'&&item.status!=='generating');
+  const working=pendingResults.length>0;
   const [editing,setEditing]=useState(false);
   const [error,setError]=useState('');
   const [voices,setVoices]=useState<SpeechSynthesisVoice[]>([]);
@@ -77,7 +81,11 @@ export default function EnglishNotebook(){
   const mounted=useRef(true);
   const [speechEngine,setSpeechEngine]=useState<'neural'|'browser'>('neural');
   const [neuralVoice,setNeuralVoice]=useState<SpeechVoice>(()=>{try{const saved=localStorage.getItem('clarity.neuralVoice');return validSpeechVoice(saved)?saved:'bf_emma';}catch{return 'bf_emma';}});
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;player.current?.dispose();player.current=null;};},[]);
+  const audioCache=useRef<ReturnType<typeof createReviewAudioCache>|null>(null);
+  const warmVoice=useRef({speechEngine,neuralVoice});
+  warmVoice.current={speechEngine,neuralVoice};
+  function reviewAudio(){return audioCache.current??=createReviewAudioCache();}
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;player.current?.dispose();player.current=null;audioCache.current?.dispose();audioCache.current=null;};},[]);
   useEffect(()=>{player.current?.setRate(speechRate);},[speechRate]);
   useEffect(()=>{
     if(!('speechSynthesis' in window))return;
@@ -110,32 +118,57 @@ export default function EnglishNotebook(){
   const active=visibleEnglishCard(visible,filter.trim()||tab!=='all'?searchSelected:selected);
   const today=new Date().toDateString();
   const todayCount=cards.filter(c=>new Date(c.createdAt).toDateString()===today).length;
-  async function lookup(value=query,retry:EnglishLookupItem|false=false,remind=true){
-    if(loading||running.current||!value.trim())return;
-    running.current=true;setWorking(true);setError('');
-    if(!retry){setQuery(value);setResults([]);}
-    const submittedRevision=queryRevision.current;
-    let completed=0;const reminders:EnglishCard[]=[];
-    if(remind)resetPlayback();
-    try{
-      let items:EnglishLookupItem[]=retry?[retry]:englishBatchInput(value);
-      if(!retry&&needsEnglishPlan(items)){
-        ({items}=await request<{items:EnglishLookupItem[]}>('english/plan',{value,mode:'auto'}));
-      }
-      for(const item of items){
-        const finish=(status:LookupResult['status'],error?:string)=>{
-          const result={...item,status,error};
-          setResults(old=>retry?old.map(row=>row.query===item.query?result:row):[...old,result]);
-        };
-        try{
-          const {card,cached}=await request<{card:EnglishCard;cached:boolean}>('english/lookup',{query:item.query,context:item.context,comparison:item.comparison});
-          setCards(old=>[card,...old.filter(c=>c.id!==card.id)]);setSelected(card.id);completed++;finish(cached?'opened':'saved');
-          if(remind&&cached&&[card.term,card.query].some(value=>englishTermKey(value)===englishTermKey(item.query)))reminders.push(card);
-        }catch(e){finish('failed',(e as Error).message);}
-      }
-      if(!retry&&completed===items.length)setQuery(current=>queryRevision.current===submittedRevision&&current===value?'':current);
-    }catch(e){setError((e as Error).message);}finally{running.current=false;setWorking(false);}
-    if(reminders.length&&mounted.current)ensurePlayer().sequence(reminders.map(card=>({key:playbackKey(card.id,'term'),cardId:card.id,part:'reminder',text:card.term,label:card.term})),speechOptions());
+  function newRow(item:EnglishLookupItem,plan=false):LookupResult{
+    return {...item,id:++nextJobId.current,plan,status:'queued'};
+  }
+  function updateRow(id:number,status:LookupResult['status'],error?:string){
+    setResults(rows=>rows.map(row=>row.id===id?{...row,status,error}:row));
+  }
+  async function generate(job:LookupResult,remind:boolean){
+    updateRow(job.id,'generating');
+    let rows=[job];
+    if(job.plan){
+      try{
+        const {items}=await request<{items:EnglishLookupItem[]}>('english/plan',{value:job.query,mode:'auto'});
+        if(!items.length)throw new Error(text('没有可生成的卡片。','No cards to generate.'));
+        rows=items.map(item=>newRow(item));
+        setResults(old=>old.flatMap(row=>row.id===job.id?rows:row));
+      }catch(e){updateRow(job.id,'failed',(e as Error).message);return;}
+    }
+    const reminders:EnglishCard[]=[];
+    for(const row of rows){
+      updateRow(row.id,'generating');
+      try{
+        const {card,cached}=await request<{card:EnglishCard;cached:boolean}>('english/lookup',{query:row.query,context:row.context,comparison:row.comparison});
+        setCards(old=>[card,...old.filter(c=>c.id!==card.id)]);
+        setSelected(card.id);
+        updateRow(row.id,cached?'opened':'saved');
+        const {speechEngine,neuralVoice}=warmVoice.current;
+        if(mounted.current&&speechEngine==='neural'){
+          reviewAudio().warm(card,reviewSettings().britishRotation?britishSpeechVoices:[neuralVoice]);
+        }
+        if(remind&&cached&&[card.term,card.query].some(value=>englishTermKey(value)===englishTermKey(row.query)))reminders.push(card);
+      }catch(e){updateRow(row.id,'failed',(e as Error).message);}
+    }
+    if(reminders.length&&mounted.current&&!reviewDeck.current.length)ensurePlayer().sequence(reminders.map(card=>({key:playbackKey(card.id,'term'),cardId:card.id,part:'reminder',text:card.term,label:card.term})),speechOptions());
+  }
+  function lookup(value?:string,retry:LookupResult|false=false,remind=true){
+    const input=(value??query).trim();
+    if(loading||!input)return;
+    setError('');
+    let job:LookupResult;
+    if(retry){
+      job=retry;updateRow(job.id,'queued');
+    }else{
+      try{
+        const items=englishBatchInput(input);
+        job=needsEnglishPlan(items)?newRow({query:input,context:''},true):newRow(items[0]);
+      }catch(e){setError((e as Error).message);return;}
+      setResults(old=>[...old.filter(row=>working||row.status==='failed'||row.status==='queued'||row.status==='generating'),job]);
+      if(value===undefined){setQuery('');queryInput.current?.focus();}
+      if(remind)resetPlayback();
+    }
+    lookupQueue.current=lookupQueue.current.then(()=>generate(job,remind)).catch(e=>updateRow(job.id,'failed',(e as Error).message));
   }
   async function favorite(card:EnglishCard){
     setEditing(true);setError('');
@@ -151,7 +184,7 @@ export default function EnglishNotebook(){
   const speechOptions=()=>({engine:speechEngine,voice:speechEngine==='neural'?neuralVoice:voiceURI,rate:speechRate});
   function ensurePlayer(){
     return player.current??=createEnglishPlayback({
-      loadClip:(selection,voice,signal)=>request<SpeechClip>('english/speech',{cardId:selection.cardId,part:selection.part,index:selection.index,reminderId:selection.reminderId,voice},signal),
+      loadClip:(selection,voice,signal)=>reviewAudio().load(selection,voice,signal),
       prepare:async(selection,signal)=>{const message=await request<{id:string;text:string}>('english/reminder',{cardId:selection.cardId},signal);return {...selection,text:message.text,reminderId:message.id};},
       createAudio:()=>new Audio(),synth:'speechSynthesis' in window?window.speechSynthesis:undefined,
       createUtterance:content=>new SpeechSynthesisUtterance(content),onChange:state=>{setPlayback(state);if(state.part==='reminder'&&state.phase==='loading'&&state.cardId)setSelected(state.cardId);}
@@ -171,25 +204,29 @@ export default function EnglishNotebook(){
   return <div className="english-notebook">
     <section className="english-search-panel" aria-label={text('添加英语卡片','Add English cards')}>
       <form className="english-entry-row" onSubmit={e=>{e.preventDefault();void lookup();}}>
-        <div className="english-query"><textarea ref={queryInput} aria-label={text('输入单词、短语或英文原句','Enter words, phrases or English sentences')} maxLength={10000} rows={2} value={query} onChange={e=>editQuery(e.target.value)} onPaste={event=>{const image=clipboardImage(event.clipboardData.items);if(image){event.preventDefault();setOcrImage(image);}}}
+        <div className="english-query"><textarea ref={queryInput} aria-label={text('输入单词、短语或英文原句','Enter words, phrases or English sentences')} maxLength={10000} rows={2} value={query} onChange={e=>setQuery(e.target.value)} onPaste={event=>{const image=clipboardImage(event.clipboardData.items);if(image){event.preventDefault();setOcrImage(image);}}}
           onKeyDown={event=>{
-            if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||event.keyCode===229||working)return;
+            if(event.key!=='Enter'||event.shiftKey||event.nativeEvent.isComposing||event.keyCode===229)return;
             event.preventDefault();
-            if(!event.repeat&&!loading&&!working&&query.trim())event.currentTarget.form?.requestSubmit();
-          }} placeholder={text('输入单词、短语或原句…','Enter words, phrases or sentences…')} required/>{query&&<button type="button" className="english-clear" aria-label={text('清空输入','Clear input')} title={text('清空输入','Clear input')} onClick={()=>{editQuery('');setError('');queryInput.current?.focus();}}><X size={18}/></button>}</div>
+            if(!event.repeat&&!loading&&query.trim())event.currentTarget.form?.requestSubmit();
+          }} placeholder={text('输入单词、短语或原句…','Enter words, phrases or sentences…')} required/>{query&&<button type="button" className="english-clear" aria-label={text('清空输入','Clear input')} title={text('清空输入','Clear input')} onClick={()=>{setQuery('');setError('');queryInput.current?.focus();}}><X size={18}/></button>}</div>
         <div className="english-entry-actions">
           <a className="secondary" href="/api/english/export"><ArrowDownToLine size={16}/>{text('导出卡片','Export cards')}</a>
-          <button type="submit" className="dark-button english-generate-button" aria-busy={working} disabled={loading||working||!query.trim()}>{working?<LoaderCircle className="spin" size={17}/>:<Sparkles size={17}/>} {working?text('正在生成…','Generating…'):text('生成卡片','Generate cards')}</button>
+          <button type="submit" className="dark-button english-generate-button" disabled={loading||!query.trim()}><Sparkles size={17}/> {text('生成卡片','Generate cards')}</button>
         </div>
       </form>
-      <EnglishImageInput image={ocrImage} onImage={setOcrImage} onText={value=>{editQuery(appendOcrText(query,value));setOcrImage(null);queryInput.current?.focus();}}/>
+      <EnglishImageInput image={ocrImage} onImage={setOcrImage} onText={value=>{setQuery(appendOcrText(query,value));setOcrImage(null);queryInput.current?.focus();}}>
+        <div className="english-generation-queue" aria-live="polite">
+          {pendingResults.map(row=><span key={row.id}><strong>{row.query}</strong> {row.status==='generating'?text('正在生成…','Generating…'):text('排队中','Queued')}</span>)}
+        </div>
+      </EnglishImageInput>
       <div className="english-card-counts"><span>{text('今日','Today')} <strong>{todayCount}</strong></span><span>{text('累计','Total')} <strong>{cards.length}</strong></span></div>
       <div className="english-entry-results" aria-live="polite" aria-relevant="additions text">
-        {results.length>0&&<ul>{results.map(item=><li key={item.query}>
+        {finishedResults.length>0&&<ul>{finishedResults.map(item=><li key={item.id}>
           <strong>{item.query}</strong>
           <span>{item.status==='failed'?text('生成失败','Failed'):item.status==='opened'?text('已打开','Opened'):text('已保存','Saved')}</span>
           {item.error&&<span>{item.error}</span>}
-          {item.status==='failed'&&<button type="button" className="secondary" disabled={working} onClick={()=>void lookup(item.query,item)}>{text('重试此项','Retry this item')}</button>}
+          {item.status==='failed'&&<button type="button" className="secondary" onClick={()=>void lookup(item.query,item)}>{text('重试此项','Retry this item')}</button>}
         </li>)}</ul>}
       </div>
     </section>
@@ -206,6 +243,6 @@ export default function EnglishNotebook(){
       {active?<EnglishCardDetail key={active.id} playback={playback} card={active} number={displayNumbers.get(active.id)} editing={editing} working={working} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>void lookup(term,false,false)}/>:<div className="english-welcome"><span className="english-welcome-icon"><BookOpen size={32}/></span><span className="english-kicker">YOUR EVERYDAY WORDS</span><h2>{text('从今天遇到的那个词开始。','Start with a word from your day.')}</h2><p>{text('不必一次学很多。把看过却不会用的表达留在这里，下次遇到，就熟悉一点。','You don’t need a long word list. Save an expression you want to use, and get a little more familiar with it.')}</p><div>{['figure out','I’m down','take your time'].map(term=><button key={term} disabled={working} onClick={()=>void lookup(term,false,false)}>{term}<ArrowUpRight size={14}/></button>)}</div><small>{text('每张卡片：简短意思 · 使用场景 · 例句 · 一个易错点','Each card: meaning · usage · examples · one common pitfall')}</small></div>}
     </div>
     {wallOpen&&!reviewOpen&&<EnglishCardWall cards={cards} visible={visible} numbers={displayNumbers} filter={filter} onFilter={changeFilter} tab={tab} onTab={changeTab} loading={loading} editing={editing} working={working} error={error} onReload={()=>void load()} onExit={exitWall} onReview={enterReview} onResetPlayback={resetPlayback} voiceSettings={voiceSettings} playback={playback} playbackFeedback={playbackFeedback} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>{exitWall();void lookup(term,false,false);}}/>}
-    {reviewOpen&&visible.length>0&&<EnglishReview cards={visible} numbers={displayNumbers} initialId={active?.id??''} playback={playback} feedback={playbackFeedback} neural={speechEngine==='neural'} onSequence={reviewSequence} onStop={resetPlayback} onExit={exitReview}/>}
+    {reviewOpen&&reviewDeck.current.length>0&&<EnglishReview cards={reviewDeck.current} numbers={displayNumbers} initialId={active?.id??''} playback={playback} feedback={playbackFeedback} neural={speechEngine==='neural'} onSequence={reviewSequence} onStop={resetPlayback} onExit={exitReview}/>}
   </div>;
 }
