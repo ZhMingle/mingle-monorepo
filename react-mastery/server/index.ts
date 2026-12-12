@@ -11,6 +11,9 @@ import { assess, aiConnection, codexLoginConnection } from './coach.ts';
 import {cloudSettings,cloudAuthorized} from './cloud-access.ts';
 import {MacPairing} from './mac-pairing.ts';
 import {learnerNotebook} from './learner-notebook.ts';
+import {addMaterial,changeMcpToken,dailyBrief,gradeReview,libraryCards,mcpAccount,memberCardAction,prepareDaily,reviewQueueFor,saveDaily} from './daily-english.ts';
+import {armDailySchedule,dailySubscription} from './daily-schedule.ts';
+import {englishBatchInput,englishTermKey} from '../shared/english.ts';
 import {aiEvents,macEvents,speechEvents} from './bridge-events.ts';
 import {bridgeHeartbeat,claimAIJob,completeAIJob,hasAIWork} from './cloud-ai.ts';
 import {hasSpeechWork} from './english-audio.ts';
@@ -26,7 +29,7 @@ import { runtimeVersion } from '../shared/runtime-version.ts';
 import { pathsVersion } from '../shared/paths.ts';
 import { tutorReply } from './tutor.ts';
 import {topicImportance} from './topic-importance.ts';
-import {englishCards,lookupEnglish,updateEnglishCard,deleteEnglishCard} from './english.ts';
+import {lookupEnglish,updateEnglishCard,deleteEnglishCard} from './english.ts';
 import {planEnglishCards} from './english-plan.ts';
 import {englishReminder} from './english-reminder.ts';
 import {enrichEnglish} from './english-enrichment.ts';
@@ -109,6 +112,7 @@ const server = createServer(async (req, res) => {
       send(res,404,{error:'Unknown bridge action.'});return;
     }
     if (url.pathname.startsWith('/api/')) {
+      const library=String(req.headers['x-clarity-library']??'owner');
       if (req.method === 'GET') {
         if(!cloud.enabled&&url.pathname==='/api/codex/status'){send(res,200,await codexLoginConnection());return;}
         if(url.pathname==='/api/english/speech/status'){send(res,200,speechStatus());return;}
@@ -119,8 +123,8 @@ const server = createServer(async (req, res) => {
           if(!range){res.writeHead(416,{'Content-Range':`bytes */${audio.length}`,'Cache-Control':'private, no-store'});res.end();return;}
           res.writeHead(range.partial?206:200,{'Content-Type':'audio/wav','Content-Length':range.end-range.start+1,'Cache-Control':'private, no-store','Accept-Ranges':'bytes',...(range.partial?{'Content-Range':`bytes ${range.start}-${range.end}/${audio.length}`}:{})});res.end(audio.subarray(range.start,range.end+1));return;
         }
-        if (url.pathname === '/api/english') { send(res, 200, {cards:englishCards()}); return; }
-        if (url.pathname === '/api/english/export') { res.setHeader('Content-Disposition', 'attachment; filename="clarity-english.json"'); send(res, 200, {version:1,cards:englishCards()}); return; }
+        if (url.pathname === '/api/english') { send(res, 200, {cards:libraryCards(library)}); return; }
+        if (url.pathname === '/api/english/export') { res.setHeader('Content-Disposition', 'attachment; filename="clarity-english.json"'); send(res, 200, {version:1,cards:libraryCards(library)}); return; }
         if (url.pathname === '/api/runtime') { send(res, 200, { version: runtimeVersion, pathsVersion, pid: process.pid, root: resolve('.') }); return; }
         if (url.pathname === '/api/understanding') { send(res, 200, understandingPayload(understandingSessions()[0] ?? null)); return; }
         if (url.pathname === '/api/bootstrap') {
@@ -135,7 +139,33 @@ const server = createServer(async (req, res) => {
         const input = await body(req,12000);
         send(res,200,learnerNotebook(req.headers['x-clarity-learner'],url.pathname.slice('/api/learner/'.length),input));return;
       }
-      const input = await body(req,url.pathname==='/api/english/ocr'?visionBodyLimit:100000);
+      const internal=url.pathname.startsWith('/api/internal/mcp/');
+      const input = await body(req,url.pathname==='/api/english/ocr'?visionBodyLimit:internal?150000:100000);
+      if(internal||url.pathname.startsWith('/api/daily/')){
+        const token=req.headers['x-clarity-mcp-token'];
+        const account=internal&&token?mcpAccount(token):library;
+        if(cloud.enabled&&!token&&!req.headers['x-clarity-library']){send(res,401,{error:'Sign in to Clarity.'});return;}
+        const action=url.pathname.split('/').at(-1);
+        if(action==='brief'){send(res,200,dailyBrief(account,input.timezone));return;}
+        if(action==='material'){send(res,200,addMaterial(account,input.expressions));return;}
+        if(action==='save'){send(res,200,saveDaily(account,input));return;}
+        if(action==='prepare'){send(res,200,prepareDaily(account,input.cards));return;}
+        if(action==='due'){send(res,200,reviewQueueFor(account));return;}
+        if(!internal&&action==='subscription'){send(res,200,dailySubscription(account,input.enabled,input.timezone));return;}
+        if(!internal&&action==='grade'){send(res,200,gradeReview(account,input));return;}
+        if(!internal&&(action==='token'||action==='revoke')){send(res,200,changeMcpToken(account,action==='revoke'));return;}
+        send(res,404,{error:'Unknown learning action.'});return;
+      }
+      if(library!=='owner'&&url.pathname.startsWith('/api/english/')){
+        if(url.pathname==='/api/english/plan'){send(res,200,{items:englishBatchInput(text(input.value,10000))});return;}
+        if(url.pathname==='/api/english/lookup'){
+          const query=text(input.query,300),key=englishTermKey(query);
+          const card=libraryCards(library).find(card=>[card.query,card.term,card.chunk?.english??''].some(value=>englishTermKey(value)===key));
+          send(res,200,card?{card,cached:true}:{...addMaterial(library,[query]),pendingDaily:true});return;
+        }
+        if(url.pathname==='/api/english/update'||url.pathname==='/api/english/delete'){send(res,200,memberCardAction(library,url.pathname.endsWith('delete')?'delete':'update',input));return;}
+        send(res,404,{error:'Unknown library action.'});return;
+      }
       if(cloud.enabled && url.pathname==='/api/codex/mac/pair'){send(res,200,macPairing.issue());return;}
       if(url.pathname==='/api/english/ocr'){send(res,200,await transcribeImage(input));return;}
       if(url.pathname==='/api/english/speech'){send(res,200,await englishAudio(input));return;}
@@ -277,5 +307,8 @@ const server = createServer(async (req, res) => {
   }
 });
 const vite = production ? null : await createViteServer({ server: { middlewareMode: true, hmr: { server } }, appType: 'spa' });
-server.listen(port, cloud.host, () => console.log(`Clarity is ready on ${cloud.host}:${port}`));
+server.listen(port, cloud.host, () => {
+  armDailySchedule();
+  console.log(`Clarity is ready on ${cloud.host}:${port}`);
+});
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => { server.close(); void vite?.close(); process.exit(0); });

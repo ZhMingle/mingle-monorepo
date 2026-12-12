@@ -61,11 +61,11 @@ test('visitors browse the original app data endpoints without reaching personal 
     const identities:Record<string,string>[]=[{},{'oai-authenticated-user-id':'other','oai-authenticated-user-email':'other@example.com'},{'oai-authenticated-user-email':'owner@example.com'}];
     for(const headers of identities){
       assert.deepEqual((await (await gateway.fetch(req('/api/bootstrap',headers),env)).json()).sessions,[]);
-      assert.deepEqual(await (await gateway.fetch(req('/api/english',headers),env)).json(),{cards:[]});
+      if(!headers['oai-authenticated-user-id'])assert.deepEqual(await (await gateway.fetch(req('/api/english',headers),env)).json(),{cards:[]});
       assert.equal((await gateway.fetch(req('/api/study/overview',headers,true),env)).status,200);
       assert.deepEqual(await (await gateway.fetch(req('/api/study/open',headers,true),env)).json(),{session:null,visitor:true});
       assert.deepEqual(await (await gateway.fetch(req('/api/study/latest',headers,true),env)).json(),{session:null,visitor:true});
-      for(const path of ['/api/export','/api/session?id=private','/api/study/draft','/api/english/lookup','/api/runtime','/api/codex/mac/pair']) assert.equal((await gateway.fetch(req(path,headers),env)).status,401,path);
+      for(const path of ['/api/export','/api/session?id=private','/api/study/draft','/api/english/enrich','/api/runtime','/api/codex/mac/pair']) assert.equal((await gateway.fetch(req(path,headers),env)).status,401,path);
     }
     assert.equal(calls,0);
     assert.equal((await gateway.fetch(new Request('https://site.example.com/api/study/overview',{method:'POST'}),env)).status,403);

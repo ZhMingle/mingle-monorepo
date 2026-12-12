@@ -21,13 +21,13 @@ import {searchEnglishCards,visibleEnglishCard} from './english-search.ts';
 import type {EnglishCardFilter} from './english-search.ts';
 import './english-notebook.css';
 
-type LookupResult = EnglishLookupItem & {id:number;plan:boolean;status:'queued'|'generating'|'saved'|'opened'|'failed';error?:string};
+type LookupResult = EnglishLookupItem & {id:number;plan:boolean;status:'queued'|'generating'|'saved'|'opened'|'collected'|'failed';error?:string};
 
 export function EnglishNotebookHeading(){
   const {language}=useLanguage();
   return <div className="english-page-title"><h1>{language==='zh'?'把遇到的英语，变成自己的。':'Make everyday English your own.'}<span className="heading-dot">.</span></h1></div>;
 }
-export default function EnglishNotebook(){
+export default function EnglishNotebook({member=false}:{member?:boolean}){
   const {language}=useLanguage();
   const zh=language==='zh';
   const text=(cn:string,en:string)=>zh?cn:en;
@@ -79,7 +79,7 @@ export default function EnglishNotebook(){
   const [playback,setPlayback]=useState<PlaybackState>(idlePlayback);
   const player=useRef<ReturnType<typeof createEnglishPlayback>|null>(null);
   const mounted=useRef(true);
-  const [speechEngine,setSpeechEngine]=useState<'neural'|'browser'>('neural');
+  const [speechEngine,setSpeechEngine]=useState<'neural'|'browser'>(member?'browser':'neural');
   const [neuralVoice,setNeuralVoice]=useState<SpeechVoice>(()=>{try{const saved=localStorage.getItem('clarity.neuralVoice');return validSpeechVoice(saved)?saved:'bf_emma';}catch{return 'bf_emma';}});
   const audioCache=useRef<ReturnType<typeof createReviewAudioCache>|null>(null);
   const warmVoice=useRef({speechEngine,neuralVoice});
@@ -100,7 +100,7 @@ export default function EnglishNotebook(){
   }
   useEffect(()=>{void load();},[]);
   async function enrichLibrary(library=cards){
-    if(enrichingRun.current)return;
+    if(member||enrichingRun.current)return;
     const missing=library.filter(card=>!hasEnglishLearning(card));if(!missing.length)return;
     enrichingRun.current=true;setEnriching(true);setEnrichError('');setEnrichProgress({done:0,total:missing.length});
     try{for(let index=0;index<missing.length&&mounted.current;index+=6){
@@ -139,7 +139,9 @@ export default function EnglishNotebook(){
     for(const row of rows){
       updateRow(row.id,'generating');
       try{
-        const {card,cached}=await request<{card:EnglishCard;cached:boolean}>('english/lookup',{query:row.query,context:row.context,comparison:row.comparison});
+        const response=await request<{card:EnglishCard;cached:boolean}|{pendingDaily:true}>('english/lookup',{query:row.query,context:row.context,comparison:row.comparison});
+        if('pendingDaily' in response){updateRow(row.id,'collected');continue;}
+        const {card,cached}=response;
         setCards(old=>[card,...old.filter(c=>c.id!==card.id)]);
         setSelected(card.id);
         updateRow(row.id,cached?'opened':'saved');
@@ -147,7 +149,7 @@ export default function EnglishNotebook(){
         if(mounted.current&&speechEngine==='neural'){
           reviewAudio().warm(card,reviewSettings().britishRotation?britishSpeechVoices:[neuralVoice]);
         }
-        if(remind&&cached&&[card.term,card.query].some(value=>englishTermKey(value)===englishTermKey(row.query)))reminders.push(card);
+        if(!member&&remind&&cached&&[card.term,card.query].some(value=>englishTermKey(value)===englishTermKey(row.query)))reminders.push(card);
       }catch(e){updateRow(row.id,'failed',(e as Error).message);}
     }
     if(reminders.length&&mounted.current&&!reviewDeck.current.length)ensurePlayer().sequence(reminders.map(card=>({key:playbackKey(card.id,'term'),cardId:card.id,part:'reminder',text:card.term,label:card.term})),speechOptions());
@@ -195,7 +197,7 @@ export default function EnglishNotebook(){
   }
   const readCard=(card:EnglishCard,part:'term'|'example',index?:number)=>void speak(part==='term'?englishTitle(card):card.examples[index!].english,part,index,card.id);
   const reviewSequence=(items:SpeechSelection[])=>ensurePlayer().sequence(items,speechOptions());
-  const voiceSettings=(<div className="english-voice-settings"><label>{text('朗读方式','Speech source')} <select value={speechEngine} onChange={e=>{resetPlayback();setSpeechEngine(e.target.value as 'neural'|'browser');}}><option value="neural">{text('自然语音（本机模型）','Neural speech (local model)')}</option>{'speechSynthesis' in window&&<option value="browser">{text('浏览器语音（备用）','Browser speech (backup)')}</option>}</select></label>
+  const voiceSettings=(<div className="english-voice-settings"><label>{text('朗读方式','Speech source')} <select value={speechEngine} onChange={e=>{resetPlayback();setSpeechEngine(e.target.value as 'neural'|'browser');}}>{!member&&<option value="neural">{text('自然语音（本机模型）','Neural speech (local model)')}</option>}{'speechSynthesis' in window&&<option value="browser">{text('浏览器语音（备用）','Browser speech (backup)')}</option>}</select></label>
       {speechEngine==='neural'?<label>{text('声音','Voice')} <select value={neuralVoice} onChange={e=>{resetPlayback();setNeuralVoice(e.target.value as SpeechVoice);try{localStorage.setItem('clarity.neuralVoice',e.target.value);}catch{}}}>{speechVoices.map(voice=><option key={voice.id} value={voice.id}>{zh?voice.zh:voice.name}</option>)}</select></label>:<label>{text('浏览器声音','Browser voice')} <select value={voices.some(voice=>voice.voiceURI===voiceURI)?voiceURI:''} onChange={e=>{resetPlayback();setVoiceURI(e.target.value);try{localStorage.setItem('clarity.englishVoice',e.target.value);}catch{}}}><option value="">{text('自动选择','Automatic')}</option>{voices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}</select></label>}
       <label>{text('语速','Speed')} <select value={speechRate} onChange={e=>setSpeechRate(Number(e.target.value))}><option value={.85}>{text('稍慢','Slower')}</option><option value={1}>{text('正常','Normal')}</option><option value={1.1}>{text('稍快','Faster')}</option></select></label><EnglishAudioButton playback={playback} target={playbackKey(undefined,'preview')} label={text('试听声音','Preview voice')} className="english-preview-audio" size={17} onClick={()=>speak('Could you give me a hand? I am trying to figure this out.','preview')}>{text('试听声音','Preview voice')}</EnglishAudioButton>
       {speechEngine==='browser'&&<small>{voices.some(isNaturalVoice)?text('使用浏览器提供的英语声音。','Uses English voices supplied by your browser.'):text('当前浏览器没有自然英语音色，备用声音可能较机械。','This browser has no natural English voice; backup speech may sound robotic.')}</small>}
@@ -215,7 +217,7 @@ export default function EnglishNotebook(){
           <button type="submit" className="dark-button english-generate-button" disabled={loading||!query.trim()}><Sparkles size={17}/> {text('生成卡片','Generate cards')}</button>
         </div>
       </form>
-      <EnglishImageInput image={ocrImage} onImage={setOcrImage} onText={value=>{setQuery(appendOcrText(query,value));setOcrImage(null);queryInput.current?.focus();}}>
+      <EnglishImageInput localOnly={member} image={ocrImage} onImage={setOcrImage} onText={value=>{setQuery(appendOcrText(query,value));setOcrImage(null);queryInput.current?.focus();}}>
         <div className="english-generation-queue" aria-live="polite">
           {pendingResults.map(row=><span key={row.id}><strong>{row.query}</strong> {row.status==='generating'?text('正在生成…','Generating…'):text('排队中','Queued')}</span>)}
         </div>
@@ -224,7 +226,7 @@ export default function EnglishNotebook(){
       <div className="english-entry-results" aria-live="polite" aria-relevant="additions text">
         {finishedResults.length>0&&<ul>{finishedResults.map(item=><li key={item.id}>
           <strong>{item.query}</strong>
-          <span>{item.status==='failed'?text('生成失败','Failed'):item.status==='opened'?text('已打开','Opened'):text('已保存','Saved')}</span>
+          <span>{item.status==='collected'?text('已加入每日素材','Added to daily material'):item.status==='failed'?text('生成失败','Failed'):item.status==='opened'?text('已打开','Opened'):text('已保存','Saved')}</span>
           {item.error&&<span>{item.error}</span>}
           {item.status==='failed'&&<button type="button" className="secondary" onClick={()=>void lookup(item.query,item)}>{text('重试此项','Retry this item')}</button>}
         </li>)}</ul>}

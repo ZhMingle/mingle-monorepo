@@ -1,0 +1,9 @@
+.daily-review,.daily-settings{margin:0 0 1rem}
+.daily-review-card,.daily-settings{padding:1rem 1.25rem;border:1px solid var(--line,#ced9be);border-radius:.75rem;background:var(--surface,#fff)}
+.daily-review-card{margin-top:.5rem;display:grid;gap:.75rem;justify-items:start}
+.daily-review-card p,.daily-settings p{margin:.25rem 0}
+.daily-settings details{margin-top:.75rem}
+.daily-settings summary{cursor:pointer}
+.daily-settings details>*+*{margin-top:.75rem}
+.daily-settings label{display:flex;gap:.5rem;align-items:center}
+.daily-settings code{overflow-wrap:anywhere}

@@ -33,7 +33,8 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "sql-formatter": "^15.9.0",
-    "tesseract.js": "^7.0.0"
+    "tesseract.js": "^7.0.0",
+    "ts-fsrs": "6.0.1"
   },
   "devDependencies": {
     "@types/babel__standalone": "^7.1.9",

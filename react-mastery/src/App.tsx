@@ -3,6 +3,7 @@ import {LearnerNotebook,LearnerSignIn,LearnerSignInPrompt} from './LearnerNotebo
 import CodexConnection from './CodexConnection.tsx';
 import CodeBlock from './CodeBlock.tsx';
 import EnglishNotebook, {EnglishNotebookHeading} from './EnglishNotebook.tsx';
+import {DailyEnglishReview} from './DailyEnglish.tsx';
 import CodeEditor from './CodeEditor.tsx';
 import { LearningProgress, useLearningOverview } from './LearningProgress.tsx';
 import { LearningPaths } from './LearningPaths.tsx';
@@ -242,10 +243,10 @@ export default function App() {
       {error && <div className="error-banner" role="alert"><span>{t(error)}</span><button aria-label={t("Dismiss error")} onClick={() => setError('')}><X size={16}/></button></div>}
       {page === 'lab' && <UnderstandingLab/>}
       {page==='home'&&hosted&&<section className="learner-notebook">{member||cloud?<a className="primary" href="#english">{language==='zh'?'打开我的单词本':'Open my wordbook'}</a>:<><h2>{language==='zh'?'登录保存单词和学习笔记':'Sign in to save words and study notes'}</h2><LearnerSignIn returnTo="#english"/></>}</section>}
+      {(page==='home'||page==='english')&&(!hosted||member||cloud)&&<DailyEnglishReview/>}
       {page === 'english' && <>
-        {(!hosted||cloud)&&<EnglishNotebook/>}
-        {cloud&&<LearnerNotebook savedWordsOnly/>}
-        {member&&<LearnerNotebook/>}
+        {(!hosted||cloud||member)&&<EnglishNotebook member={member}/>}
+        {(cloud||member)&&<LearnerNotebook savedWordsOnly/>}
         {hosted&&!cloud&&!member&&<section className="learner-notebook"><h2>{language==='zh'?'登录保存自己的单词':'Sign in to save your words'}</h2><LearnerSignIn returnTo="#english"/></section>}
       </>}
       {page === 'home' && <><div className="page-heading"><div><span className="eyebrow">{t("A LITTLE DEEPER, EVERY DAY")}</span><h1>{t("Your learning desk")}<span className="heading-dot">.</span></h1><p>{t("Make each concept something you can use and explain with confidence.")}</p></div><div className="date-chip"><span className="tiny-label">{t("YOUR FOCUS")}</span><strong>{findLearningPath(recentPathId)?.name[language]} · {t("One topic at a time")}</strong></div></div>

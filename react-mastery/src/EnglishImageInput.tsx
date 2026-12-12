@@ -7,7 +7,7 @@ import {recognizeImage,prepareImageForAI,validateOcrImage,ocrMaxPixels} from './
 import type {ImageTranscription} from '../shared/ocr.ts';
 import './english-image-input.css';
 
-export default function EnglishImageInput({image,onImage,onText,children}:{image:File|null;onImage:(image:File|null)=>void;onText:(text:string)=>void;children?:ReactNode}){
+export default function EnglishImageInput({image,onImage,onText,children,localOnly=false}:{localOnly?:boolean;image:File|null;onImage:(image:File|null)=>void;onText:(text:string)=>void;children?:ReactNode}){
   const {language}=useLanguage();const say=(zh:string,en:string)=>language==='zh'?zh:en;
   const picker=useRef<HTMLInputElement>(null),generation=useRef(0),cancelJob=useRef<(()=>void)|null>(null);
   const [preview,setPreview]=useState(''),[reading,setReading]=useState<'local'|'ai'|null>(null);
@@ -43,10 +43,10 @@ export default function EnglishImageInput({image,onImage,onText,children}:{image
         const job=recognizeImage(image,value=>{if(ticket===generation.current)setProgress(current=>Math.max(current,value));});cancelJob.current=job.cancel;
         const response=await job.promise;if(ticket!==generation.current)return;
         text=response.text;setProvider(say('本地 OCR · 图片未上传','Local OCR · image not uploaded'));
-        if(response.confidence===null||response.confidence<65)setWarning(say('本地识别把握较低，可能漏行或误读。手写笔记建议改用 AI 识别。','Local recognition is uncertain and may miss or misread lines. Try AI for handwriting.'));
-        else if(text.replace(/[^\p{L}\p{N}]/gu,'').length<10)setWarning(say('本地只识别到少量文字，请检查是否漏行。手写照片建议用 AI 识别。','Only a little text was detected. Check for missing lines; try AI for handwriting.'));
+        if(response.confidence===null||response.confidence<65)setWarning(say('请对照原图核对文字，部分内容可能识别有误。','Compare the text with the image and correct any misread words.'));
+        else if(text.replace(/[^\p{L}\p{N}]/gu,'').length<10)setWarning(say('只识别到少量文字，请检查是否漏行。','Only a little text was detected. Check for missing lines.'));
       }
-      if(!text.trim())throw Error(say('没有识别到文字。手写照片可尝试 AI 识别，或裁剪后重试。','No text found. Try AI for handwriting, or crop the photo and retry.'));
+      if(!text.trim())throw Error(say('没有识别到文字，请裁剪到文字区域后重试。','No text found. Crop the image around the text and retry.'));
       setResult(text);
     }catch(cause){if(ticket===generation.current&&(cause as Error).name!=='AbortError')setError((cause as Error).message);}
     finally{if(ticket===generation.current){setReading(null);cancelJob.current=null;}}
@@ -56,8 +56,8 @@ export default function EnglishImageInput({image,onImage,onText,children}:{image
     {image&&<div className="english-image-preview">
       <div className="english-image-preview-heading"><strong>{say('图片文字识别','Text from image')}</strong><button type="button" className="icon-button" aria-label={say('取消图片识别','Cancel image recognition')} onClick={()=>onImage(null)}><X size={17}/></button></div>
       {preview&&<img src={preview} alt={say('待识别的图片','Image to read')}/>}
-      <p className="english-image-help">{say('手写笔记、拍照和中英混排建议用 AI。点击 AI 识别会发送这张图片，沿用当前 AI 连接与额度；本地识别适合印刷体，图片不上传。','Use AI for handwriting, photos and mixed Chinese/English. Clicking AI sends this image using your current AI connection and allowance. Local OCR suits printed text and keeps the image in your browser.')}</p>
-      <div className="english-image-actions"><button type="button" className="secondary" disabled={!preview||!!reading} onClick={()=>void read('ai')}><Sparkles size={16}/>{say('AI 识别手写 / 照片','AI · handwriting / photo')}</button><button type="button" className="secondary" disabled={!preview||!!reading} onClick={()=>void read('local')}>{say('本地识别印刷体','Local · printed text')}</button>{reading&&<button type="button" className="secondary" onClick={stop}>{say('停止识别','Stop recognition')}</button>}</div>
+      {!localOnly&&<p className="english-image-help">{say('手写笔记、拍照和中英混排建议用 AI。点击 AI 识别会发送这张图片，沿用当前 AI 连接与额度；本地识别适合印刷体，图片不上传。','Use AI for handwriting, photos and mixed Chinese/English. Clicking AI sends this image using your current AI connection and allowance. Local OCR suits printed text and keeps the image in your browser.')}</p>}
+      <div className="english-image-actions">{!localOnly&&<button type="button" className="secondary" disabled={!preview||!!reading} onClick={()=>void read('ai')}><Sparkles size={16}/>{say('AI 识别手写 / 照片','AI · handwriting / photo')}</button>}<button type="button" className="secondary" disabled={!preview||!!reading} onClick={()=>void read('local')}>{say('本地识别印刷体','Local · printed text')}</button>{reading&&<button type="button" className="secondary" onClick={stop}>{say('停止识别','Stop recognition')}</button>}</div>
       {reading&&<div role="status" className="english-image-progress"><LoaderCircle size={17} className="spin"/>{reading==='ai'?say('AI 正在读取图片…','AI is reading the image…'):<>{say('本地正在识别…','Reading locally…')} {Math.round(progress*100)}%<progress max="1" value={progress}/></>}</div>}
       {error&&<p role="alert" className="english-image-error">{error}</p>}
       {warning&&<p role="status" className="english-image-warning">{warning}</p>}

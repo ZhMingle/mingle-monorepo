@@ -74,3 +74,9 @@ Add identity and per-user authorization, account data isolation, a managed secre
 5. Add advanced hooks/effect lessons and a project-level capstone with explicit acceptance tests.
 
 PresentationCache preloads both languages into browser memory and deduplicates requests. Next-topic server preparation warms both durable language caches; speculative presentation requests use background priority.
+
+## Daily English
+
+The gateway derives the library identity from Sites authentication. The original owner retains the existing card table and numbers. Other learners use account-keyed tables in `member-english.sqlite` on the same persistent volume. Back up both SQLite databases. The Site MCP route accepts the verified Site user, while the separate Streamable HTTP route authenticates each tool call with a revocable, hashed Clarity token. Neither route grants access to the owner's AI or other accounts.
+
+Enabling delivery persists the account's timezone and wake time. The server arms one timer for the first due subscription and resumes overdue work on startup. Prepared chat cards take priority over common expressions and existing bilingual technical interview material. A per-account ledger makes retries idempotent and limits admissions to 30 per local day. A shortage remains visible in the daily brief until new material is available. FSRS state and revision are stored per card and account. Only a submitted recall rating advances the schedule.

@@ -47,6 +47,11 @@ const schema={type:'object',additionalProperties:false,properties:{
 export function englishCards():EnglishCard[]{
   return (db.prepare('SELECT payload FROM english_cards ORDER BY created_at DESC,rowid DESC').all() as {payload:string}[]).map(row=>JSON.parse(row.payload));
 }
+export function savePreparedEnglishCard(card:Omit<EnglishCard,'number'>){
+  const saved=numbered(card);
+  db.prepare('INSERT INTO english_cards VALUES(?,?,?,?)').run(saved.id,englishInput(saved).key,saved.createdAt,JSON.stringify(saved));
+  return saved;
+}
 export async function lookupEnglish(input:Record<string,unknown>,run:typeof runStructured=runStructured):Promise<{card:EnglishCard;cached:boolean}>{
   const comparison=englishComparison(input.comparison);
   const {query,context,key:singleKey}=englishInput(comparison ? {...input,query:comparison.join(' / ')} : input);

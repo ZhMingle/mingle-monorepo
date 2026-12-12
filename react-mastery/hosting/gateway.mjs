@@ -1,3 +1,4 @@
+import {clientConfig,englishMcp} from './english-mcp.mjs';
 const baseHeaders = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 const json = (value, status = 200) => new Response(JSON.stringify(value), {status, headers:{...baseHeaders,'Content-Type':'application/json; charset=utf-8'}});
 const blocked = path => /^\/api\/(?:bridge|admin)(?:\/|$)/i.test(path) || path === '/healthz';
@@ -13,6 +14,24 @@ export function createGateway(assets, visitor) {
       const email = request.headers.get('oai-authenticated-user-email')?.trim().toLowerCase();
       const ownerEmail = env.CLARITY_OWNER_EMAIL?.trim().toLowerCase();
       const owner = Boolean(id && email && ownerEmail && email === ownerEmail);
+      const learnerId=async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(id))),b=>b.toString(16).padStart(2,'0')).join('');
+      if(path.startsWith('/api/internal/'))return json({error:'Not found'},404);
+      const config=clientConfig(path,url.origin);
+      if(config!==undefined){
+        if(!['GET','HEAD'].includes(request.method))return json({error:'Method not allowed'},405);
+        return new Response(request.method==='HEAD'?null:config,{headers:{...baseHeaders,'Content-Type':path.endsWith('.json')?'application/json':'text/plain; charset=utf-8','Content-Disposition':`attachment; filename="${path.slice(1)}"`}});
+      }
+      if(path==='/mcp'||path==='/clients/mcp')return englishMcp(request,async(action,args)=>{
+        const bearer=request.headers.get('authorization');
+        const personalToken=path==='/clients/mcp';
+        if(personalToken?!bearer?.startsWith('Bearer clarity_'):!id)return json({error:'Sign in or connect Clarity.'},401);
+        if(!env.CLARITY_BACKEND_ORIGIN?.startsWith('https://')||!env.CLARITY_PROXY_KEY)return json({error:'Storage unavailable'},503);
+        const headers={'Content-Type':'application/json','Origin':url.origin,'X-Clarity-Request':'1','X-Clarity-Proxy-Key':env.CLARITY_PROXY_KEY};
+        if(personalToken)headers['X-Clarity-MCP-Token']=bearer.slice(7);
+        else headers['X-Clarity-Library']=owner?'owner':await learnerId();
+        try{return await fetch(new URL('/api/internal/mcp/'+action,env.CLARITY_BACKEND_ORIGIN),{method:'POST',headers,body:JSON.stringify(args),redirect:'error'});}
+        catch{return json({error:'Storage unavailable'},502);}
+      });
       if (path === '/' && url.searchParams.get('workspace') === '1') {
         return Response.redirect(id ? `${url.origin}/` : `${url.origin}/signin-with-chatgpt?return_to=${encodeURIComponent('/')}`,302);
       }
@@ -33,9 +52,12 @@ export function createGateway(assets, visitor) {
       }
       if (!path.startsWith('/api/')) return json({error:'Not found'},404);
       const notebook = ['/api/learner/list','/api/learner/save','/api/learner/review'].includes(path);
-      if (notebook) {
+      const daily=path.startsWith('/api/daily/');
+      const memberEnglish=!owner&&!!id&&['/api/english','/api/english/export','/api/english/lookup','/api/english/update','/api/english/delete','/api/english/plan'].includes(path);
+      if (notebook||daily||memberEnglish) {
         if (!id) return json({error:'Please sign in. / 请先登录。'},401);
-        if (request.method !== 'POST' || request.headers.get('origin') !== url.origin || request.headers.get('x-clarity-request') !== '1' || !request.headers.get('content-type')?.startsWith('application/json')) return json({error:'Only requests from Clarity are accepted'},403);
+        const reading=memberEnglish&&request.method==='GET'&&['/api/english','/api/english/export'].includes(path);
+        if (!reading&&(request.method !== 'POST' || request.headers.get('origin') !== url.origin || request.headers.get('x-clarity-request') !== '1' || !request.headers.get('content-type')?.startsWith('application/json'))) return json({error:'Only requests from Clarity are accepted'},403);
       } else if (!owner) {
         if (request.method === 'GET' && path === '/api/bootstrap') return json({...visitor.bootstrap(),workspaceAccess:id?'other-account':'signed-out'});
         if (request.method === 'GET' && path === '/api/english') return json({cards:[]});
@@ -65,6 +87,7 @@ export function createGateway(assets, visitor) {
       const headers = new Headers(request.headers);
       for (const name of [...headers.keys()]) if (name === 'cookie' || name === 'authorization' || name === 'host' || name.startsWith('oai-') || name.startsWith('x-clarity-') && !['x-clarity-request','x-clarity-language'].includes(name)) headers.delete(name);
       headers.set('X-Clarity-Proxy-Key', env.CLARITY_PROXY_KEY);
+      if(daily||memberEnglish)headers.set('X-Clarity-Library',owner?'owner':await learnerId());
       if (notebook) {
         const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id)));
         headers.set('X-Clarity-Learner', Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join(''));
