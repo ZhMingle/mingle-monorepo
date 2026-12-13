@@ -1,4 +1,4 @@
-import {fillDaily,learningZone,scheduleDatabase} from './daily-english.ts';
+import {dailyBrief,fillDaily,learningZone,scheduleDatabase} from './daily-english.ts';
 import {generateInterviewBatch} from './interview-english.ts';
 
 // Find the next change of local date, including 23- and 25-hour days.
@@ -28,6 +28,7 @@ export async function processDailySubscription(now=new Date(), generate=generate
     }else fillDaily(account,zone,now);
     db.prepare('UPDATE daily_subscriptions SET wake=? WHERE account=? AND wake=?').run(next,account,row.wake);
   }catch(error){
+    if(account==='owner'&&(error as {status?:number})?.status===503)checkOnConnect=true;
     db.prepare('UPDATE daily_subscriptions SET wake=? WHERE account=? AND wake=?').run(now.getTime()+15*60000,account,row.wake);
     throw error;
   }
@@ -36,6 +37,22 @@ export async function processDailySubscription(now=new Date(), generate=generate
 
 let timer:NodeJS.Timeout|undefined;
 let processing=false;
+// Check the first connection after a cold start, and again after an offline failure.
+let checkOnConnect=true;
+export function resumeInterviewOnConnection(now=new Date()){
+  if(!checkOnConnect)return;
+  checkOnConnect=false;
+  try{
+    const db=scheduleDatabase();
+    const row=db.prepare("SELECT zone FROM daily_subscriptions WHERE account='owner'").get();
+    if(!row||!dailyBrief('owner',String(row.zone),now).remaining)return;
+    db.prepare("UPDATE daily_subscriptions SET wake=MIN(wake,?) WHERE account='owner'").run(+now);
+    armDailySchedule();
+  }catch{
+    checkOnConnect=true;
+    console.error('Could not resume daily English on reconnect. The scheduled retry is still active.');
+  }
+}
 export function armDailySchedule(){
   clearTimeout(timer);
   if(processing)return;

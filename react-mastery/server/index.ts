@@ -12,7 +12,7 @@ import {cloudSettings,cloudAuthorized} from './cloud-access.ts';
 import {MacPairing} from './mac-pairing.ts';
 import {learnerNotebook} from './learner-notebook.ts';
 import {addMaterial,changeMcpToken,dailyBrief,gradeReview,libraryCards,mcpAccount,memberCardAction,prepareDaily,reviewQueueFor,saveDaily} from './daily-english.ts';
-import {initializeDailySchedule,dailySubscription} from './daily-schedule.ts';
+import {initializeDailySchedule,dailySubscription,resumeInterviewOnConnection} from './daily-schedule.ts';
 import {englishBatchInput,englishTermKey} from '../shared/english.ts';
 import {aiEvents,macEvents,speechEvents} from './bridge-events.ts';
 import {bridgeHeartbeat,claimAIJob,completeAIJob,hasAIWork} from './cloud-ai.ts';
@@ -80,6 +80,7 @@ const server = createServer(async (req, res) => {
         case '/api/bridge/mac/events': {
           if(session.stop.signal.aborted || session.expires<=Date.now()){send(res,401,{error:'Pair this Mac again.'});return;}
           macEvents.subscribe(res,hasAIWork);
+          resumeInterviewOnConnection();
           const end=()=>{res.end();};
           const timer=setTimeout(end,Math.max(1,session.expires-Date.now()));
           session.stop.signal.addEventListener('abort',end,{once:true});
@@ -101,7 +102,7 @@ const server = createServer(async (req, res) => {
     if(cloud.enabled&&req.method==='POST'&&url.pathname.startsWith('/api/bridge/')){
       const input=await body(req,url.pathname==='/api/bridge/speech/complete'?3000000:1100000);
       if(url.pathname==='/api/bridge/protocol'){send(res,200,{notifications:1});return;}
-      if(url.pathname==='/api/bridge/events' && input.imageInput===true){aiEvents.subscribe(res,hasAIWork);return;}
+      if(url.pathname==='/api/bridge/events' && input.imageInput===true){aiEvents.subscribe(res,hasAIWork);resumeInterviewOnConnection();return;}
       if(url.pathname==='/api/bridge/speech/events'){speechEvents.subscribe(res,hasSpeechWork);return;}
       if(url.pathname==='/api/bridge/speech/heartbeat'){speechHeartbeat();send(res,200,{ok:true});return;}
       if(url.pathname==='/api/bridge/speech/claim'){const job=claimSpeechJob();send(res,200,{job,more:!!job && input.events===true && hasSpeechWork()});return;}

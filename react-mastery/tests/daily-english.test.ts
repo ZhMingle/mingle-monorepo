@@ -113,6 +113,21 @@ test('owner interview generation resumes to exactly 30, honors opt-out and midni
     assert.equal(dailySubscription('owner').enabled,false);
   }finally{delete process.env.CLARITY_ENABLE_OWNER_INTERVIEW;}
 });
+test('a returning bridge resumes unfinished owner delivery without reactivating a cancelled subscription',async()=>{
+  const {resumeInterviewOnConnection}=await import('../server/daily-schedule.ts');
+  const day=new Date('2027-03-01T00:00:00Z');
+  const db=scheduleDatabase();
+  dailySubscription('owner',true,zone);
+  db.prepare("UPDATE daily_subscriptions SET wake=? WHERE account='owner'").run(+day);
+  await assert.rejects(processDailySubscription(day,async()=>{throw Object.assign(Error('offline'),{status:503});}),/offline/);
+  const scheduled=()=>Number(db.prepare("SELECT wake FROM daily_subscriptions WHERE account='owner'").get()?.wake);
+  assert.equal(scheduled(),+day+15*60000);
+  resumeInterviewOnConnection(day);
+  assert.equal(scheduled(),+day);
+  dailySubscription('owner',false);
+  resumeInterviewOnConnection(day);
+  assert.equal(dailySubscription('owner').enabled,false);
+});
 test('both MCP formats access the same scoped library and tokens rotate independently',async()=>{
   const gateway=createGateway({},{});
   const env={CLARITY_BACKEND_ORIGIN:'https://backend.example',CLARITY_PROXY_KEY:'p'.repeat(48),CLARITY_OWNER_EMAIL:'owner@example.test'};
