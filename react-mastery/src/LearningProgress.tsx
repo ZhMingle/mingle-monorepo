@@ -6,14 +6,14 @@ import { request } from './api.ts';
 import { useLanguage } from './language.tsx';
 import './learning-progress.css';
 
-export function useLearningOverview(route:string){
+export function useLearningOverview(route:string,enabled=true){
   const [overview,setOverview]=useState<LearningOverview|null>(null);const [error,setError]=useState('');
   const mounted=useRef(false);const sequence=useRef(0);
   const reload=useCallback(()=>{
     const key=++sequence.current;
     void request<LearningOverview>('study/overview',{}).then(result=>{if(mounted.current&&key===sequence.current){setOverview(result);setError('');}}).catch(e=>{if(mounted.current&&key===sequence.current)setError(e.message);});
   },[]);
-  useEffect(()=>{mounted.current=true;reload();return()=>{mounted.current=false;sequence.current++;};},[route,reload]);
+  useEffect(()=>{mounted.current=true;if(enabled)reload();return()=>{mounted.current=false;sequence.current++;};},[route,reload,enabled]);
   return {overview,error,reload};
 }
 export function ProgressMeter({value,label,showTopicCount=true}:{value:ProgressSummary;label:string;showTopicCount?:boolean}){

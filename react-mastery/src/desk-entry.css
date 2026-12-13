@@ -1,0 +1,4 @@
+.desk-offline{max-width:76rem;margin:auto;padding:clamp(1rem,4vw,3rem)}
+.desk-offline>header,.desk-offline-notice{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.desk-offline-notice{margin:1rem 0 2rem;padding:1rem;border:1px solid #ced9be;border-radius:.75rem}
+.desk-offline-notice p{margin:0}

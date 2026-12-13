@@ -14,5 +14,9 @@ export async function request<T>(path: string, data?: unknown, signal?:AbortSign
   }
   return result as T;
 }
-export const bootstrap = () => request<Bootstrap>('bootstrap');
+export async function bootstrap(signal?:AbortSignal){
+  const data=await request<Bootstrap>('bootstrap',undefined,signal);
+  if(!data?.connection||!Array.isArray(data.lessons)||!data.lessons.length||!Array.isArray(data.sessions)||!Array.isArray(data.progress))throw new Error('Learning records unavailable');
+  return data;
+}
 export const loadSession = (id: string) => request<SessionPayload>(`session?id=${encodeURIComponent(id)}`);

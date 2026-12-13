@@ -14,7 +14,7 @@ import { ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, Braces,
 import type { Assessment, Bootstrap, Challenge, Lesson, LessonId, LearningSession, SessionMode, SessionPayload, Stage } from '../shared/types.ts';
 import { roadmap } from '../shared/curriculum.ts';
 import { evidenceGates } from '../shared/mastery.ts';
-import { bootstrap, loadSession, request } from './api.ts';
+import { loadSession, request } from './api.ts';
 import { runCode } from './sandbox.ts';
 import { explanationRequirements } from '../shared/explanation-guide.ts';
 import UnderstandingLab from './UnderstandingLab.tsx';
@@ -48,7 +48,7 @@ function Rubric({ value: original }: { value: Assessment }) {
   </section>;
 }
 
-export default function App() {
+export default function App({initialData}:{initialData:Bootstrap}) {
   const { language, setLanguage, t } = useLanguage();
   const date = (value: string) => new Date(value).toLocaleString(language === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const [textIncrease, setTextIncrease] = useState(() => {
@@ -60,7 +60,7 @@ export default function App() {
   useEffect(() => {
     try { localStorage.setItem('clarity.smallTextIncrease', String(textIncrease)); } catch { /* Keep the control usable when storage is unavailable. */ }
   }, [textIncrease]);
-  const [data, setData] = useState<Bootstrap | null>(null);
+  const [data, setData] = useState<Bootstrap>(initialData);
   const updateConnection = useCallback((connection: Bootstrap['connection']) => {
     setData(current => current ? {...current, connection} : current);
   }, []);
@@ -152,7 +152,7 @@ export default function App() {
       }
       if (name === 'lesson' && id && id !== activeSessionId.current) void loadSession(id).then(value => { if (live) apply(value, true); }).catch(e => { if (live) setError(e.message); });
     };
-    bootstrap().then(value => { if (live) { setData(value); route(); } }).catch(e => { if (live) setError(e.message); });
+    route();
     window.addEventListener('hashchange', route); return () => { live = false; window.removeEventListener('hashchange', route); };
   }, []);
   // Save drafts only; grading and mastery are separate explicit actions.
@@ -228,7 +228,6 @@ export default function App() {
     </>;
     return <div className="explanation-workspace"><span className="eyebrow">{transfer ? t("PROVE YOU CAN TRANSFER IT") : t("THE FEYNMAN CHECK")}</span><h2>{transfer ? t("A new context. The same principle?") : t("Explain your solution.")}</h2><p className="description">{transfer ? t("Explain the new task and answer the follow-up.") : t("Explain why it works and give a new example. Any language is fine.")}</p>{guidance}{transfer && session?.explanation?.followUp && <div className="followup"><MessageCircle size={17}/><div><strong>{t("Previous follow-up")}</strong><p>{session.explanation.followUp}</p></div></div>}<textarea className="explain-input" aria-label={transfer ? t("Transfer explanation") : t("Explain your understanding")} value={text} onChange={e => (transfer ? setTransferAnswer : setAnswer)(e.target.value)} placeholder={t("What it does, why it works, and a new example…")} disabled={!!working}/><div className="writing-footer"><span>{text.length} {" " + t("characters · Codex usage only on submission")}</span><button className="primary" disabled={!!working || text.trim().length < 40} onClick={() => void explain(transfer)}>{working ? <LoaderCircle size={16} className="spin"/> : <Sparkles size={16}/>} {" " + t("Check my understanding")}</button></div>{result && <Rubric value={result}/>}</div>;
   }
-  if (!data) return <div className="loading-page"><div className="brand-mark">c</div><h2>{t("Opening your learning desk")}</h2>{error ? <p role="alert">{t(error)}</p> : <LoaderCircle className="spin"/>}</div>;
   const suggested = data.lessons.find(l => !data.progress.find(p => p.lessonId === l.id && ['provisional', 'retained'].includes(p.status))) ?? data.lessons[0];
   const gates = session ? evidenceGates(session) : null;
   const cloud=data.storage==='cloud';
