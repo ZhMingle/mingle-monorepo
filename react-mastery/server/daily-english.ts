@@ -94,6 +94,10 @@ export function addMaterial(account:string,values:unknown){
   }catch(e){db.exec('ROLLBACK');throw e;}
   return {added};
 }
+export function interviewDayCount(day:string){
+  return Number(storage('owner').prepare(`SELECT COUNT(DISTINCT d.day) AS n FROM cloud_english_days d
+    JOIN english_cards c ON c.id=d.card_id WHERE d.account='owner' AND d.day<? AND json_extract(c.payload,'$.speakingPrompt') IS NOT NULL`).get(day)!.n);
+}
 export function dailyBrief(account:string,zone?:unknown,now=new Date()){
   const db=storage(account),day=localDay(account,zone,now);
   const added=Number(db.prepare('SELECT COUNT(*) AS n FROM cloud_english_days WHERE account=? AND day=?').get(account,day)!.n);
@@ -161,7 +165,7 @@ export function prepareDaily(account:string,cards:unknown){
     db.exec('COMMIT');return {queued};
   }catch(error){db.exec('ROLLBACK');throw error;}
 }
-export function fillDaily(account:string,zone:string,now:Date){
+export function fillDaily(account:string,zone:string,now:Date,includeCatalog=true){
   const db=storage(account);
   db.exec('BEGIN IMMEDIATE');
   try{
@@ -183,7 +187,7 @@ export function fillDaily(account:string,zone:string,now:Date){
         db.prepare('DELETE FROM cloud_english_prepared WHERE account=? AND key=?').run(account,row.key);
         db.prepare('DELETE FROM cloud_english_material WHERE account=? AND key=?').run(account,row.key);
       }
-      for(const point of dailyCatalog){
+      for(const point of includeCatalog?dailyCatalog:[]){
         if(added===remaining)break;
         if(insertPoint(account,db,day,{point,expression:point.term,source:'catalog'},known,now))added++;
       }

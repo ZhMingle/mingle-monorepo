@@ -58,28 +58,60 @@ test('FSRS answer, due time, retry and passive reads',()=>{
     assert.equal(reviewQueueFor(user,expected).next?.revision,1);
   }
 });
-test('background delivery works without a browser, respects opt-out and DST, and preserves the owner deck',()=>{
+test('background delivery works without a browser, respects opt-out and DST, and preserves the owner deck',async()=>{
   const user=account('offline');
   assert.equal(dailySubscription(user).enabled,false);
   dailySubscription(user,true,zone);
   scheduleDatabase().prepare('UPDATE daily_subscriptions SET wake=? WHERE account=?').run(+now,user);
   prepareDaily(user,[card('personal conversation')]);
-  assert.equal(processDailySubscription(now),true);
-  assert.equal(processDailySubscription(now),false);
+  assert.equal(await processDailySubscription(now),true);
+  assert.equal(await processDailySubscription(now),false);
   assert.equal(libraryCards(user).length,30);
   assert.ok(libraryCards(user).some(c=>c.term==='personal conversation'));
   assert.equal(libraryCards('owner').length,0);
   fillDaily('owner',zone,now);
   assert.equal(libraryCards('owner').length,30);
   assert.ok(!libraryCards('owner').some(c=>c.term==='personal conversation'));
-  assert.equal(processDailySubscription(new Date(nextLearningDay(zone,now))),true);
+  assert.equal(await processDailySubscription(new Date(nextLearningDay(zone,now))),true);
   assert.equal(libraryCards(user).length,60);
   dailySubscription(user,false);
-  assert.equal(processDailySubscription(new Date('2027-01-01')),false);
+  assert.equal(await processDailySubscription(new Date('2027-01-01')),false);
   for(const [date,hours] of [['2026-09-26T12:00:00Z',23],['2026-04-04T11:00:00Z',25]] as const){
     const start=new Date(date);
     assert.equal(nextLearningDay(zone,start)-+start,hours*3600000);
   }
+});
+test('owner interview generation resumes to exactly 30, honors opt-out and midnight, and preserves an explicit cancellation on restart',async()=>{
+  const {generateInterviewBatch}=await import('../server/interview-english.ts');
+  const {initializeDailySchedule}=await import('../server/daily-schedule.ts');
+  const today=new Date('2026-12-01T00:00:00Z');
+  const tomorrow=new Date(nextLearningDay(zone,today));
+  const clock=()=>today;
+  let sequence=0;
+  const provider=async<T>()=>({cards:Array.from({length:5},()=>{
+    const expression='Let me clarify point '+ ++sequence;
+    return {expression,requestedInput:'',meaning:'我想澄清一点。',usage:'解释假设。',example:expression+'.',translation:'面试例句。',
+      transfer:'In class, '+expression+'.',transferTranslation:'课堂例句。',practice:'举一个自己的例子。',memoryCue:'想象同学提问。',pitfall:'注意语气。'};
+  })} as T);
+  await assert.rejects(generateInterviewBatch(zone,()=>true,async()=>{throw Error('offline');},clock),/offline/);
+  await generateInterviewBatch(zone,()=>false,provider,clock);
+  let reads=0;
+  await generateInterviewBatch(zone,()=>true,provider,()=>reads++?tomorrow:today);
+  assert.equal(dailyBrief('owner',zone,today).added,0);
+  for(let remaining=25;remaining>=0;remaining-=5){
+    assert.equal(await generateInterviewBatch(zone,()=>true,provider,clock),remaining);
+  }
+  assert.equal(await generateInterviewBatch(zone,()=>true,async()=>{throw Error('already full');},clock),0);
+  assert.equal(libraryCards('owner').filter(c=>c.speakingPrompt).length,30);
+  assert.equal(libraryCards('owner')[0].examples.length,2);
+  process.env.CLARITY_ENABLE_OWNER_INTERVIEW='1';
+  try{
+    initializeDailySchedule();
+    assert.ok(dailySubscription('owner').enabled);
+    dailySubscription('owner',false);
+    initializeDailySchedule();
+    assert.equal(dailySubscription('owner').enabled,false);
+  }finally{delete process.env.CLARITY_ENABLE_OWNER_INTERVIEW;}
 });
 test('both MCP formats access the same scoped library and tokens rotate independently',async()=>{
   const gateway=createGateway({},{});

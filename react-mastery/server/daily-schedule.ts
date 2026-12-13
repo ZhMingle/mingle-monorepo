@@ -1,4 +1,5 @@
 import {fillDaily,learningZone,scheduleDatabase} from './daily-english.ts';
+import {generateInterviewBatch} from './interview-english.ts';
 
 // Find the next change of local date, including 23- and 25-hour days.
 export function nextLearningDay(zone:string,now:Date){
@@ -13,30 +14,54 @@ export function nextLearningDay(zone:string,now:Date){
   return upper;
 }
 
-export function processDailySubscription(now=new Date()){
+export async function processDailySubscription(now=new Date(), generate=generateInterviewBatch){
   const db=scheduleDatabase();
-  const row=db.prepare('SELECT account,zone FROM daily_subscriptions WHERE wake<=? ORDER BY wake LIMIT 1').get(now.getTime());
+  const row=db.prepare('SELECT account,zone,wake FROM daily_subscriptions WHERE wake<=? ORDER BY wake LIMIT 1').get(now.getTime());
   if(!row)return false;
   const account=String(row.account),zone=String(row.zone);
   try{
-    fillDaily(account,zone,now);
-    db.prepare('UPDATE daily_subscriptions SET wake=? WHERE account=?').run(nextLearningDay(zone,now),account);
+    let next=nextLearningDay(zone,now);
+    if(account==='owner'){
+      const current=()=>!!db.prepare('SELECT 1 FROM daily_subscriptions WHERE account=? AND wake=?').get(account,row.wake);
+      const ready=fillDaily(account,zone,now,false);
+      if(ready.remaining && await generate(zone,current)>0)next=Date.now()+1000;
+    }else fillDaily(account,zone,now);
+    db.prepare('UPDATE daily_subscriptions SET wake=? WHERE account=? AND wake=?').run(next,account,row.wake);
   }catch(error){
-    db.prepare('UPDATE daily_subscriptions SET wake=? WHERE account=?').run(now.getTime()+15*60000,account);
+    db.prepare('UPDATE daily_subscriptions SET wake=? WHERE account=? AND wake=?').run(now.getTime()+15*60000,account,row.wake);
     throw error;
   }
   return true;
 }
 
 let timer:NodeJS.Timeout|undefined;
+let processing=false;
 export function armDailySchedule(){
   clearTimeout(timer);
+  if(processing)return;
   const next=scheduleDatabase().prepare('SELECT wake FROM daily_subscriptions ORDER BY wake LIMIT 1').get();
   if(!next)return;
-  timer=setTimeout(()=>{
-    try{processDailySubscription();}catch{console.error('Daily English delivery failed. Retry scheduled.');}
-    armDailySchedule();
+  timer=setTimeout(async()=>{
+    processing=true;
+    try{await processDailySubscription();}catch{console.error('Daily English delivery failed. Retry scheduled.');}
+    finally{processing=false;armDailySchedule();}
   },Math.max(1,Number(next.wake)-Date.now())).unref();
+}
+
+// Set for an explicitly requested owner subscription. A later opt-out survives restarts.
+export function initializeDailySchedule(){
+  if(process.env.CLARITY_ENABLE_OWNER_INTERVIEW==='1'){
+    const db=scheduleDatabase();
+    db.exec('CREATE TABLE IF NOT EXISTS daily_setup(name TEXT PRIMARY KEY)');
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      if(db.prepare("INSERT OR IGNORE INTO daily_setup VALUES('owner-interview-v1')").run().changes){
+        db.prepare('INSERT OR IGNORE INTO daily_subscriptions VALUES(?,?,?)').run('owner',learningZone('owner','Pacific/Auckland'),Date.now());
+      }
+      db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  armDailySchedule();
 }
 
 export function dailySubscription(account:string,enabled?:unknown,timezone?:unknown){

@@ -1,4 +1,5 @@
 export type EnglishPoint={
+  speakingPrompt?:string;
   term:string;
   kind:'word'|'expression';
   pronunciation:string;
@@ -105,5 +106,6 @@ export function validateEnglishPoint(raw:unknown):EnglishPoint{
   if(!value||!string(value.term,160)||!['word','expression'].includes(value.kind)||!string(value.pronunciation,160,true)||!string(value.meaning,160)||!string(value.usage,300)||!string(value.pitfall,300)
     ||!Array.isArray(value.examples)||value.examples.length!==2||value.examples.some(e=>!e||!string(e.english,300)||!string(e.chinese,300))
     ||!Array.isArray(value.related)||value.related.length>3||value.related.some(e=>!e||!string(e.term,160)||!string(e.meaning,160)))throw new Error('AI 返回的知识卡片不完整，请重试。');
-  return {term:value.term,kind:value.kind,pronunciation:value.pronunciation,meaning:value.meaning,usage:value.usage,examples:value.examples.map(e=>({english:e.english,chinese:e.chinese})),pitfall:value.pitfall,related:value.related.map(e=>({term:e.term,meaning:e.meaning})),...validateEnglishChunk(value),memory:validateEnglishMemory(value.memory)};
+  if(value.speakingPrompt!==undefined&&!string(value.speakingPrompt,300))throw new Error('口语练习内容无效。');
+  return {term:value.term,kind:value.kind,pronunciation:value.pronunciation,meaning:value.meaning,usage:value.usage,examples:value.examples.map(e=>({english:e.english,chinese:e.chinese})),pitfall:value.pitfall,related:value.related.map(e=>({term:e.term,meaning:e.meaning})),...validateEnglishChunk(value),memory:validateEnglishMemory(value.memory),...(value.speakingPrompt?{speakingPrompt:value.speakingPrompt}:{})};
 }

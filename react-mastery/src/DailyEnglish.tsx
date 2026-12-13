@@ -30,7 +30,7 @@ export function DailyEnglishReview(){
   </section>;
 }
 
-export function DailyEnglishConnection(){
+export function DailyEnglishConnection({owner}:{owner:boolean}){
   const zh=useLanguage().language==='zh';
   const [token,setToken]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [enabled,setEnabled]=useState<boolean>();
@@ -52,7 +52,8 @@ export function DailyEnglishConnection(){
     }catch(e){setMessage((e as Error).message);}finally{setBusy(false);}
   }
   return <section className="daily-settings">
-    <label><input type="checkbox" checked={!!enabled} disabled={enabled===undefined||busy} onChange={()=>void toggle()}/>{zh?'每天自动添加 30 张英语卡片':'Add 30 English cards each day'}</label>
+    <label><input type="checkbox" checked={!!enabled} disabled={enabled===undefined||busy} onChange={()=>void toggle()}/>{owner?(zh?'每天生成 30 个 IT 面试常用表达':'Generate 30 common IT interview expressions daily'):(zh?'每天自动添加 30 张英语卡片':'Add 30 English cards each day')}</label>
+    {owner&&<p>{zh?'打开英语积累，用每张卡的口语任务讲一个自己的例子。生成需要 AI 在线，中断后会自动继续。':'Open your English notebook and use each speaking prompt to give an example from your own experience. Generation resumes when the AI connection is available.'}</p>}
     <details><summary>{zh?'从自己的聊天添加素材（MCP）':'Add material from my chats (MCP)'}</summary>
     <p>{zh?'在支持远程 MCP 的客户端连接此地址，并使用你自己的 Clarity 身份授权。':'Connect this URL from a remote MCP client using your own Clarity identity.'}</p>
     <code>{location.origin}/clients/mcp</code>
