@@ -48,6 +48,8 @@ AI transcription sends a browser-reencoded JPEG only after the learner clicks th
 
 Review sequences contain each chunk followed by every nonempty saved English example, preserving example indexes for server-selected speech. A round completes only on its final media ending. Optional British voice rotation uses supported Kokoro voice IDs per round and labels them as synthetic voices, without claiming regional dialects.
 
+Saving an owner card also queues missing Kokoro recordings in the same SQLite transaction. Manual lookup, daily delivery and chunk enrichment use the same write path. The speech worker claims explicit playback requests before background preparation. Leases bound interrupted attempts. The authenticated browser can fetch a prepared WAV by its model/text/voice hash in one request, then reuse its memory or encrypted device cache. Member libraries continue to use browser speech.
+
 Assessments use ephemeral Codex CLI invocations, shell tools off, web search disabled, empty MCP configuration, and a read-only sandbox. Student text is untrusted data. Schema validation, evidence quote verification, and application-owned gate calculations are required even if the AI says a learner passed. The adapter fails closed on authentication, quota, invalid output, or timeout errors.
 
 ## Before public hosting

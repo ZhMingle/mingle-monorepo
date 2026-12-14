@@ -1,23 +1,39 @@
-import {createHash,randomUUID} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
+import {deflateSync,inflateSync} from 'node:zlib';
 import {db} from './store.ts';
 import {speechEvents} from './bridge-events.ts';
-import {englishCards} from './english.ts';
-import {englishTitle} from '../shared/english.ts';
+import {recordingId} from './recording-preparation.ts';
+import {englishTitle,type EnglishCard} from '../shared/english.ts';
 import {reminderText} from './english-reminder.ts';
 import {speechModel,speechPreview,validSpeechVoice,type SpeechVoice} from '../shared/english-audio.ts';
 
-db.exec(`CREATE TABLE IF NOT EXISTS speech_cache(id TEXT PRIMARY KEY,voice TEXT NOT NULL,audio BLOB NOT NULL,used_at INTEGER NOT NULL);
-CREATE TABLE IF NOT EXISTS speech_jobs(id TEXT PRIMARY KEY,cache_id TEXT NOT NULL,text TEXT NOT NULL,voice TEXT NOT NULL,state TEXT NOT NULL,deadline INTEGER NOT NULL,lease TEXT,error TEXT);
+db.exec(`CREATE TABLE IF NOT EXISTS speech_jobs(id TEXT PRIMARY KEY,cache_id TEXT NOT NULL,text TEXT NOT NULL,voice TEXT NOT NULL,state TEXT NOT NULL,deadline INTEGER NOT NULL,lease TEXT,error TEXT);
+CREATE INDEX IF NOT EXISTS speech_jobs_clip ON speech_jobs(cache_id,state,deadline);
 CREATE TABLE IF NOT EXISTS speech_bridge_status(id INTEGER PRIMARY KEY CHECK(id=1),seen_at INTEGER NOT NULL);`);
 const fail=(message:string,status=400)=>Object.assign(new Error(message),{status});
 export function speechHeartbeat(){db.prepare('INSERT INTO speech_bridge_status VALUES(1,?) ON CONFLICT(id) DO UPDATE SET seen_at=excluded.seen_at').run(Date.now());}
 export function speechStatus(){return {ready:speechEvents.connected || Number((db.prepare('SELECT seen_at FROM speech_bridge_status WHERE id=1').get() as {seen_at:number}|undefined)?.seen_at??0)>Date.now()-30000,model:speechModel};}
-export function hasSpeechWork(){return !!db.prepare("SELECT 1 FROM speech_jobs WHERE state='queued' AND deadline>? LIMIT 1").get(Date.now());}
+const availableRecording=db.prepare(`SELECT p.id,p.text,p.voice FROM cloud_speech_preparation p WHERE p.available_at<=?
+  AND NOT EXISTS (SELECT 1 FROM speech_jobs j WHERE j.cache_id=p.id AND j.state IN ('queued','running') AND j.deadline>?)
+  ORDER BY p.priority,p.rowid LIMIT 1`);
+let retryTimer:NodeJS.Timeout|undefined;
+function schedulePreparationRetry(){
+  clearTimeout(retryTimer);
+  const now=Date.now();
+  const next=db.prepare('SELECT MIN(available_at) AS wake FROM cloud_speech_preparation WHERE available_at>?').get(now)?.wake;
+  if(next)retryTimer=setTimeout(()=>speechEvents.notify(),Math.max(1,Number(next)-now)).unref();
+}
+export function hasSpeechWork(){
+  const now=Date.now();
+  schedulePreparationRetry();
+  return !!(db.prepare("SELECT 1 FROM speech_jobs WHERE state='queued' AND deadline>? LIMIT 1").get(now)||availableRecording.get(now,now));
+}
 export function speechInput(input:Record<string,unknown>){
   if(!validSpeechVoice(input.voice))throw fail('请选择有效的自然语音。 / Choose a valid neural voice.');
   if(input.part==='preview')return {text:speechPreview,voice:input.voice};
-  const card=englishCards().find(card=>card.id===input.cardId);
-  if(!card)throw fail('这张卡片不存在，请刷新列表。 / Card not found.',404);
+  const row=typeof input.cardId==='string'&&db.prepare('SELECT payload FROM english_cards WHERE id=?').get(input.cardId);
+  if(!row)throw fail('这张卡片不存在，请刷新列表。 / Card not found.',404);
+  const card:EnglishCard=JSON.parse(String(row.payload));
   let text:string|undefined;
   if(input.part==='term')text=englishTitle(card);
   else if(input.part==='reminder')text=reminderText(card,input.reminderId);
@@ -35,12 +51,14 @@ export function speechAudio(id:string){
   if(!/^[a-f0-9]{64}$/.test(id))return null;
   const row=db.prepare('SELECT audio FROM speech_cache WHERE id=?').get(id) as {audio:Uint8Array}|undefined;
   if(row)db.prepare('UPDATE speech_cache SET used_at=? WHERE id=?').run(Date.now(),id);
-  return row?Buffer.from(row.audio):null;
+  if(!row)return null;
+  const stored=Buffer.from(row.audio);
+  return stored.toString('ascii',0,4)==='RIFF'?stored:inflateSync(stored,{maxOutputLength:2160044});
 }
 function cacheAudio(id:string,voice:SpeechVoice,audio:Buffer){
-  db.prepare('INSERT OR REPLACE INTO speech_cache VALUES(?,?,?,?)').run(id,voice,audio,Date.now());
+  db.prepare('INSERT OR REPLACE INTO speech_cache VALUES(?,?,?,?)').run(id,voice,deflateSync(audio,{level:1}),Date.now());
   const rows=db.prepare('SELECT id,length(audio) AS size FROM speech_cache ORDER BY used_at DESC').all() as {id:string;size:number}[];
-  let total=0;rows.forEach((row,index)=>{total+=row.size;if(index>=120||total>32*1024*1024)db.prepare('DELETE FROM speech_cache WHERE id=?').run(row.id);});
+  let total=0;rows.forEach((row,index)=>{total+=row.size;if(index>=600||total>128*1024*1024)db.prepare('DELETE FROM speech_cache WHERE id=?').run(row.id);});
 }
 export function speechRange(header:string|undefined,length:number){
   if(!header)return {start:0,end:length-1,partial:false};
@@ -54,31 +72,65 @@ export function claimSpeechJob(){
   speechHeartbeat();const now=Date.now();
   db.prepare('DELETE FROM speech_jobs WHERE deadline<?').run(now-300000);
   const job=db.prepare("SELECT id,text,voice FROM speech_jobs WHERE state='queued' AND deadline>? ORDER BY rowid LIMIT 1").get(now) as {id:string;text:string;voice:SpeechVoice}|undefined;
-  if(!job)return null;const lease=randomUUID();
-  return db.prepare("UPDATE speech_jobs SET state='running',lease=? WHERE id=? AND state='queued'").run(lease,job.id).changes?{...job,lease}:null;
+  const lease=randomUUID();
+  if(job)return db.prepare("UPDATE speech_jobs SET state='running',lease=? WHERE id=? AND state='queued'").run(lease,job.id).changes?{...job,lease}:null;
+  const next=availableRecording.get(now,now) as {id:string;text:string;voice:SpeechVoice}|undefined;
+  if(!next){schedulePreparationRetry();return null;}
+  const id=randomUUID(), deadline=now+120000;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    db.prepare("INSERT INTO speech_jobs(id,cache_id,text,voice,state,deadline,lease) VALUES(?,?,?,?,'running',?,?)").run(id,next.id,next.text,next.voice,deadline,lease);
+    db.prepare('UPDATE cloud_speech_preparation SET available_at=? WHERE id=?').run(deadline,next.id);
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+  schedulePreparationRetry();
+  return {id,text:next.text,voice:next.voice,lease};
 }
+let reportedPreparation=false;
 export function completeSpeechJob(input:Record<string,unknown>){
   if(typeof input.id!=='string'||typeof input.lease!=='string'||input.error!==undefined&&(typeof input.error!=='string'||input.error.length>2000))throw fail('Invalid speech result.');
   const job=db.prepare("SELECT cache_id,voice FROM speech_jobs WHERE id=? AND lease=? AND state='running' AND deadline>?").get(input.id,input.lease,Date.now()) as {cache_id:string;voice:SpeechVoice}|undefined;
   if(!job)throw fail('The speech request expired or was already completed.',409);
-  if(!input.error)cacheAudio(job.cache_id,job.voice,validateSpeechWav(input.audio));
-  db.prepare("UPDATE speech_jobs SET state='done',error=? WHERE id=?").run(input.error??null,input.id);
+  const wav=input.error?null:validateSpeechWav(input.audio);
+  let prepared=false;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    if(wav){
+      cacheAudio(job.cache_id,job.voice,wav);
+      prepared=!!db.prepare('DELETE FROM cloud_speech_preparation WHERE id=?').run(job.cache_id).changes;
+    }else db.prepare('UPDATE cloud_speech_preparation SET available_at=? WHERE id=?').run(Date.now()+300000,job.cache_id);
+    db.prepare("UPDATE speech_jobs SET state='done',error=? WHERE id=?").run(input.error??null,input.id);
+    db.exec('COMMIT');
+  }catch(error){db.exec('ROLLBACK');throw error;}
+  if(prepared){
+    if(!reportedPreparation)console.info('Card recording prepared and cached.');
+    reportedPreparation=true;
+    if(!db.prepare('SELECT 1 FROM cloud_speech_preparation LIMIT 1').get()){
+      console.info('Card recording preparation queue complete.');
+      reportedPreparation=false;
+    }
+  }
+  schedulePreparationRetry();
   return {ok:true};
 }
 const pending=new Map<string,Promise<void>>();
 export async function englishAudio(input:Record<string,unknown>){
   const {text,voice}=speechInput(input);
-  const cacheId=createHash('sha256').update(JSON.stringify([speechModel,text,voice])).digest('hex');
+  const cacheId=recordingId(text,voice);
   const clip=(cached:boolean)=>({url:'/api/english/speech/audio/'+cacheId,voice,cached});
-  if(speechAudio(cacheId))return clip(true);
+  if(db.prepare('UPDATE speech_cache SET used_at=? WHERE id=?').run(Date.now(),cacheId).changes)return clip(true);
   let task=pending.get(cacheId);
   if(!task){
     if(!speechStatus().ready)throw fail('本机自然语音未连接。请在电脑上运行 Start.bat 并保持在线；已生成的音频仍可播放。 / Local neural speech is offline. Run Start.bat on your computer. Cached clips remain available.',503);
-    const count=db.prepare("SELECT count(*) AS n FROM speech_jobs WHERE deadline>? AND state!='done'").get(Date.now()) as {n:number};
-    if(count.n>=12)throw fail('语音正在排队，请稍后重试。 / Speech is busy; retry shortly.',429);
-    const id=randomUUID(),deadline=Date.now()+120000;
-    db.prepare("INSERT INTO speech_jobs(id,cache_id,text,voice,state,deadline) VALUES(?,?,?,?,'queued',?)").run(id,cacheId,text,voice,deadline);
-    speechEvents.notify();
+    const now=Date.now();
+    const active=db.prepare("SELECT id,deadline FROM speech_jobs WHERE cache_id=? AND state IN ('running','queued') AND deadline>?").get(cacheId,now);
+    const id=active?String(active.id):randomUUID(),deadline=active?Number(active.deadline):now+120000;
+    if(!active){
+      const count=db.prepare("SELECT count(*) AS n FROM speech_jobs WHERE deadline>? AND state!='done'").get(now) as {n:number};
+      if(count.n>=12)throw fail('语音正在排队，请稍后重试。 / Speech is busy; retry shortly.',429);
+      db.prepare("INSERT INTO speech_jobs(id,cache_id,text,voice,state,deadline) VALUES(?,?,?,?,'queued',?)").run(id,cacheId,text,voice,deadline);
+      speechEvents.notify();
+    }
     task=(async()=>{
       try{for(;;){
         const row=db.prepare('SELECT state,error FROM speech_jobs WHERE id=?').get(id) as {state:string;error:string|null}|undefined;

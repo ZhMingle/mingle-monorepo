@@ -56,3 +56,44 @@ test('PCM validation and mobile byte ranges reject malformed data and honor suff
   assert.deepEqual(speechRange('bytes=10-',100),{start:10,end:99,partial:true});
   for(const range of ['bytes=100-','bytes=8-2','bytes=1-2,5-6','bytes=-0','bytes=-'])assert.equal(speechRange(range,100),null);
 });
+
+test('saved cards queue all review voices offline, share active synthesis, yield to playback and retry abandoned leases',async()=>{
+  const {savePreparedEnglishCard}=await import('../server/english.ts');
+  const {queueCardRecordings,prepareRecentRecordings,recordingId}=await import('../server/recording-preparation.ts');
+  const {speechVoices}=await import('../shared/english-audio.ts');
+  db.prepare('UPDATE speech_bridge_status SET seen_at=0').run();
+  const card=savePreparedEnglishCard({id:'prepared',query:'walk through',context:'',createdAt:new Date().toISOString(),favorite:false,
+    term:'walk through',kind:'expression',chunk:{english:'walk me through it',chinese:'讲解一下'},meaning:'讲解一下',usage:'',pitfall:'',related:[],pronunciation:'',
+    examples:[{english:'Can you walk me through it?',chinese:'能讲一下吗？'},{english:'walk me through it',chinese:'讲解一下'}]});
+  const count=()=>Number(db.prepare('SELECT COUNT(*) AS n FROM cloud_speech_preparation').get()!.n);
+  assert.equal(count(),2*speechVoices.length);
+  queueCardRecordings(card);
+  assert.equal(count(),2*speechVoices.length);
+  const job=claimSpeechJob()!;
+  assert.equal(job.voice,'bf_emma');assert.equal(job.text,card.chunk!.english);
+  const input={cardId:card.id,part:'term',voice:job.voice};
+  const joined=englishAudio(input);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM speech_jobs WHERE state='queued'").get()!.n,0);
+  completeSpeechJob({...job,audio:fixture().toString('base64')});
+  assert.deepEqual(speechAudio((await joined).url.split('/').at(-1)!),fixture());
+  const foreground=englishAudio({cardId:card.id,part:'example',index:0,voice:'bm_lewis'});
+  const urgent=claimSpeechJob()!;
+  assert.equal(urgent.text,card.examples[0].english);assert.equal(urgent.voice,'bm_lewis');
+  completeSpeechJob({...urgent,audio:fixture().toString('base64')});await foreground;
+  const abandoned=claimSpeechJob()!;
+  const key=recordingId(abandoned.text,abandoned.voice);
+  db.prepare('UPDATE speech_jobs SET deadline=0 WHERE id=?').run(abandoned.id);
+  db.prepare('UPDATE cloud_speech_preparation SET available_at=0 WHERE id=?').run(key);
+  const retry=claimSpeechJob()!;
+  assert.equal(retry.text,abandoned.text);assert.equal(retry.voice,abandoned.voice);assert.notEqual(retry.lease,abandoned.lease);
+  assert.throws(()=>completeSpeechJob({...abandoned,audio:fixture().toString('base64')}),/expired/);
+  completeSpeechJob({...retry,error:'Model unavailable'});
+  assert.ok(Number(db.prepare('SELECT available_at FROM cloud_speech_preparation WHERE id=?').get(key)?.available_at)>Date.now());
+  prepareRecentRecordings();
+  const seeded=count();prepareRecentRecordings();assert.equal(count(),seeded);
+  db.prepare('UPDATE speech_bridge_status SET seen_at=0').run();
+  assert.equal((await englishAudio(input)).cached,true);
+  const legacyId='a'.repeat(64);
+  db.prepare('INSERT OR REPLACE INTO speech_cache VALUES(?,?,?,?)').run(legacyId,'bf_emma',fixture(),Date.now());
+  assert.deepEqual(speechAudio(legacyId),fixture());
+});

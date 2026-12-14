@@ -13,6 +13,7 @@ import {MacPairing} from './mac-pairing.ts';
 import {learnerNotebook} from './learner-notebook.ts';
 import {addMaterial,changeMcpToken,dailyBrief,gradeReview,libraryCards,mcpAccount,memberCardAction,prepareDaily,reviewQueueFor,saveDaily} from './daily-english.ts';
 import {initializeDailySchedule,dailySubscription,resumeInterviewOnConnection} from './daily-schedule.ts';
+import {prepareRecentRecordings} from './recording-preparation.ts';
 import {englishBatchInput,englishTermKey} from '../shared/english.ts';
 import {aiEvents,macEvents,speechEvents} from './bridge-events.ts';
 import {bridgeHeartbeat,claimAIJob,completeAIJob,hasAIWork} from './cloud-ai.ts';
@@ -309,6 +310,7 @@ const server = createServer(async (req, res) => {
 });
 const vite = production ? null : await createViteServer({ server: { middlewareMode: true, hmr: { server } }, appType: 'spa' });
 server.listen(port, cloud.host, () => {
+  prepareRecentRecordings();
   initializeDailySchedule();
   console.log(`Clarity is ready on ${cloud.host}:${port}`);
 });

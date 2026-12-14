@@ -6,6 +6,7 @@ import type {EnglishCard} from '../shared/english.ts';
 import {sourceExample,withSourceExample,repairLegacySource} from './english-source.ts';
 import {memoryCueInstruction,learningProperties} from './english-learning-prompt.ts';
 import {englishComparison} from './english-plan.ts';
+import {queueCardRecordings} from './recording-preparation.ts';
 
 db.exec('CREATE TABLE IF NOT EXISTS english_cards (id TEXT PRIMARY KEY, lookup_key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, payload TEXT NOT NULL)');
 db.exec('CREATE TABLE IF NOT EXISTS english_card_numbers (number INTEGER PRIMARY KEY AUTOINCREMENT, card_id TEXT NOT NULL UNIQUE)');
@@ -47,9 +48,22 @@ const schema={type:'object',additionalProperties:false,properties:{
 export function englishCards():EnglishCard[]{
   return (db.prepare('SELECT payload FROM english_cards ORDER BY created_at DESC,rowid DESC').all() as {payload:string}[]).map(row=>JSON.parse(row.payload));
 }
+// Daily deliveries can already be inside a larger transaction.
+export function writeEnglishCardWithRecordings(card:EnglishCard,insertKey?:string){
+  db.exec('SAVEPOINT english_recordings');
+  try{
+    if(insertKey===undefined)db.prepare('UPDATE english_cards SET payload=? WHERE id=?').run(JSON.stringify(card),card.id);
+    else db.prepare('INSERT INTO english_cards VALUES(?,?,?,?)').run(card.id,insertKey,card.createdAt,JSON.stringify(card));
+    queueCardRecordings(card);
+    db.exec('RELEASE english_recordings');
+  }catch(error){
+    db.exec('ROLLBACK TO english_recordings; RELEASE english_recordings');
+    throw error;
+  }
+}
 export function savePreparedEnglishCard(card:Omit<EnglishCard,'number'>){
   const saved=numbered(card);
-  db.prepare('INSERT INTO english_cards VALUES(?,?,?,?)').run(saved.id,englishInput(saved).key,saved.createdAt,JSON.stringify(saved));
+  writeEnglishCardWithRecordings(saved,englishInput(saved).key);
   return saved;
 }
 export async function lookupEnglish(input:Record<string,unknown>,run:typeof runStructured=runStructured):Promise<{card:EnglishCard;cached:boolean}>{
@@ -99,11 +113,11 @@ ${JSON.stringify({query,context,comparison})}`;
     const duplicate=comparison ? undefined : matchingCard(query)||matchingCard(point.term);
     if(duplicate){
       const card=withSourceExample(duplicate,original,query);
-      if(card!==duplicate)db.prepare('UPDATE english_cards SET payload=? WHERE id=?').run(JSON.stringify(card),card.id);
+      if(card!==duplicate)writeEnglishCardWithRecordings(card);
       return {card,cached:true};
     }
     const card=numbered({...withSourceExample(point,original,query),id:randomUUID(),query,context,comparison,createdAt:new Date().toISOString(),favorite:false});
-    db.prepare('INSERT INTO english_cards VALUES(?,?,?,?)').run(card.id,key,card.createdAt,JSON.stringify(card));
+    writeEnglishCardWithRecordings(card,key);
     return {card,cached:false};
   })();
   pending.set(pendingKey,task);
