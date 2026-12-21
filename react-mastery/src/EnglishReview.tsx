@@ -9,12 +9,14 @@ import {britishSpeechVoices} from '../shared/english-audio.ts';
 import {reviewQueue,reviewSettings} from './english-review.ts';
 import NotebookDialog from './NotebookDialog.tsx';
 import EnglishAudioButton from './EnglishAudioButton.tsx';
+import ReviewLyrics from './ReviewLyrics.tsx';
 import {useLanguage} from './language.tsx';
 import './english-review.css';
 
 export default function EnglishReview({cards,numbers,initialId,playback,feedback,neural=true,onSequence,onStop,onExit}:{cards:EnglishCard[];numbers:Map<string,number>;initialId:string;playback:PlaybackState;feedback:ReactNode;neural?:boolean;onSequence:(items:SpeechSelection[])=>void;onStop:()=>void;onExit:()=>void}){
   const {language}=useLanguage(),zh=language==='zh',text=(cn:string,en:string)=>zh?cn:en;
   const [preferences,setPreferences]=useState(reviewSettings),[index,setIndex]=useState(()=>Math.max(0,cards.findIndex(card=>card.id===initialId))),[completed,setCompleted]=useState(0),[revealed,setRevealed]=useState(false),[paused,setPaused]=useState(false);
+  const [pausedExample,setPausedExample]=useState<number>();
   const card=cards[index],current=playback.cardId===card.id&&playback.iteration!==undefined;
   const active=current&&['loading','speaking','done'].includes(playback.phase);
   const completedNow=current&&playback.phase==='done'&&playback.iterationComplete!==false?playback.iteration!:completed;
@@ -30,9 +32,28 @@ export default function EnglishReview({cards,numbers,initialId,playback,feedback
     else if(playback.phase==='loading')setCompleted(playback.iteration-1);
   },[playback.cardId,playback.iteration,playback.phase,playback.iterationComplete]);
   function configure(patch:Partial<typeof preferences>){const next={...preferences,...patch};setPreferences(next);try{localStorage.setItem('clarity.englishReview',JSON.stringify(next));}catch{}start(index,next);}
-  function toggle(){if(active){onStop();setPaused(true);}else start(index,preferences,end?1:Math.min(preferences.repetitions,completed+1));}
+  function toggle(){
+    if(active){
+      setPausedExample(playback.part==='example'?playback.index:undefined);
+      onStop();setPaused(true);
+    }else start(index,preferences,end?1:Math.min(preferences.repetitions,completed+1));
+  }
+  const exampleIndex=paused?pausedExample:current&&playback.part==='example'?playback.index:undefined;
+  const lyricStatus=paused?text('已暂停','Paused')
+    :current&&playback.phase==='error'?text('朗读失败','Playback failed')
+    :current&&playback.phase==='ready'?text('等待播放','Ready')
+    :end?text('本张已读完','Complete')
+    :text(`第 ${playback.iteration??1} / ${preferences.repetitions} 遍`,`Reading ${playback.iteration??1} / ${preferences.repetitions}`);
+  const lyricAction=active?text('暂停','Pause'):end?text('重读','Replay'):text('播放','Play');
   return <NotebookDialog className="english-review" labelledBy="english-review-title" onDismiss={onExit}>
-    <header className="english-review-header"><div><h2 id="english-review-title">{text('过卡片','Card review')}</h2><span>{index+1} / {cards.length}</span></div><button className="secondary" onClick={onExit}><X size={18}/>{text('退出','Exit')}</button></header>
+    <header className="english-review-header">
+      <div><h2 id="english-review-title">{text('过卡片','Card review')}</h2><span>{index+1} / {cards.length}</span></div>
+      <div className="review-actions">
+        <ReviewLyrics card={card} exampleIndex={exampleIndex} index={index} count={cards.length}
+          status={lyricStatus} action={lyricAction} onToggle={toggle} onMove={position=>start(position)}/>
+        <button className="secondary" onClick={onExit}><X size={18}/>{text('退出','Exit')}</button>
+      </div>
+    </header>
     <div className="english-review-settings"><label>{text('每张读','Read each card')} <input aria-label={text('每张朗读遍数','Readings per card')} type="number" min={1} max={20} value={preferences.repetitions} onChange={event=>{const value=Number(event.target.value);if(Number.isInteger(value)&&value>=1&&value<=20)configure({repetitions:value});}}/> {text('遍','times')}</label><label>{text('切换方式','Advance')} <select aria-label={text('卡片切换方式','Card advance mode')} value={preferences.automatic?'auto':'manual'} onChange={event=>configure({automatic:event.target.value==='auto'})}><option value="manual">{text('自己点击下一张','I click Next')}</option><option value="auto">{text('读完自动下一张','Next after reading')}</option></select></label></div>
     {feedback}
     {card.examples?.length>0&&<div className="english-review-examples">{card.examples.map((example,exampleIndex)=><p key={exampleIndex} lang="en" data-speaking={current&&playback.part==='example'&&playback.index===exampleIndex}>{example.english}</p>)}</div>}

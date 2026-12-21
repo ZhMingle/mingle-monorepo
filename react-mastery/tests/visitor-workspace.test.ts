@@ -30,6 +30,12 @@ test('owner and visitor receive byte-identical original frontend assets and shar
   }
 });
 
+test('the hosted app permits only its own connections and the desktop lyrics endpoint',async()=>{
+  const response:Response=await gateway.fetch(req('/'),env);
+  const policy=response.headers.get('content-security-policy')?.split(';').map(value=>value.trim());
+  assert.equal(policy?.find(value=>value.startsWith('connect-src ')), "connect-src 'self' ws://127.0.0.1:43179/clarity-review/");
+});
+
 test('packed app assets are decoded before Sites can normalize response headers',async()=>{
   const original='<div id="root">Original Clarity app</div>';
   const packed=createGateway({'/index.html':{type:'text/html; charset=utf-8',encoding:'gzip',body:gzipSync(original).toString('base64')}},visitorWorkspace);

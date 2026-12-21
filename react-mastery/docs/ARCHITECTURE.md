@@ -2,6 +2,12 @@
 
 The hosted entry page is built from the original `index.html` and `src/main.tsx` by `hosting/build.mjs`. Owners and visitors receive byte-identical app assets, including App, LearningPaths and the original styles. There is no separate display frontend or exported catalog UI. `hosting/gateway.mjs` checks verified identity for data APIs: owner requests proxy to private storage; visitors receive the authored curriculum with empty personal records from `shared/visitor-workspace.ts`. Topic browsing uses the existing MixedPractice component. No learner data, generated AI output or credentials enter the app build. The launcher signs in and returns to the same `/` application. Frontend publication does not redeploy the private Railway service.
 
+## Desktop review lyrics
+
+`EnglishReview` owns playback and card navigation. `ReviewLyrics` follows the current chunk or saved example index, including the paused line. It sends navigation and playback actions back to that same review. Displaying captions does not record practice. Only the translation preference and background transparency are stored in the browser. A [Document Picture-in-Picture](https://developer.mozilla.org/en-US/docs/Web/API/Document_Picture-in-Picture_API/Using) window can display the same controls with an opaque background.
+
+On Windows, `Start.ps1` registers the current user's `clarity-lyrics` handler. An explicit click launches `scripts/DesktopLyrics.ps1` with a random 32-hex ticket. The script validates the entire argument and loads the local WPF code and fixed XAML. The helper accepts one WebSocket session at `127.0.0.1:43179/clarity-review/<channel>/` for the exact production origin or the local Clarity app on port 4317. The first half of the ticket selects the channel. The helper must return the second half before the browser sends the current text and display settings. No deck, account credentials, audio or learning records are passed in the link. The helper has no cloud connection. Closing either end stops it, and an unused listener expires after 25 seconds. Keep the origin list and the Site's narrow connect-src entry in sync if the app moves.
+
 ## Keep one deployable, separate responsibilities
 
 This is a modular monolith: a React/TypeScript client and a local Node HTTP server. Node's built-in SQLite module stores durable learning records. Vite handles development and production assets. Browser execution is separated from persistence and AI evaluation.
