@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.WebSockets;
@@ -11,24 +12,30 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Markup;
-using System.Windows.Media;
 using System.Windows.Threading;
 
-// Compiled by Windows PowerShell on demand. No card library, audio or account access.
+// Holds only this session's display text in memory. No file, account or audio access.
 public sealed class DesktopLyrics
 {
+    public sealed class Line { public string english, chinese; }
+
     public sealed class Frame
     {
-        public string english, chinese, caption, action;
-        public bool zh, previous, next, passthrough;
-        public int transparency;
+        public Line[][] cards;
+        public string caption, action;
+        public bool zh, translation, playing, passthrough;
+        public int index, line, transparency;
     }
 
     readonly Window window;
     readonly WebSocket socket;
     readonly Slider slider;
     readonly SemaphoreSlim sending = new SemaphoreSlim(1);
-    bool rendering, locked;
+    readonly List<Line[]> cards = new List<Line[]>();
+    readonly TaskCompletionSource<bool> closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+    readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+    Frame current;
+    bool rendering, locked, independent;
 
     T Find<T>(string name) where T : class { return (T)window.FindName(name); }
 
@@ -46,21 +53,28 @@ public sealed class DesktopLyrics
             if (window.Top < area.Top && window.Top + e.NewSize.Height > area.Top) window.Top = area.Top;
         };
         window.Closed += (s, e) => {
-            if (socket.State == WebSocketState.Open) socket.Abort();
+            timer.Stop();
+            if (!independent && socket.State == WebSocketState.Open) socket.Abort();
+            closed.TrySetResult(true);
         };
+        timer.Tick += (s, e) => Advance();
         Find<Border>("Plate").MouseLeftButtonDown += (s, e) => window.DragMove();
         window.MouseEnter += (s, e) => Tools(true);
         window.MouseLeave += (s, e) => Tools(false);
         Tools(false);
-        Find<Button>("Previous").Click += (s, e) => Send("previous");
-        Find<Button>("Play").Click += (s, e) => Send("toggle");
-        Find<Button>("Next").Click += (s, e) => Send("next");
-        Find<Button>("Translate").Click += (s, e) => Send("translate");
+        Find<Button>("Previous").Click += (s, e) => Command("previous");
+        Find<Button>("Play").Click += (s, e) => Command("toggle");
+        Find<Button>("Next").Click += (s, e) => Command("next");
+        Find<Button>("Translate").Click += (s, e) => Command("translate");
+        Find<Button>("Standalone").Click += (s, e) => Send("detach");
         Find<Button>("Dismiss").Click += (s, e) => window.Close();
         slider = Find<Slider>("Transparency");
         slider.ValueChanged += (s, e) => {
             Paint((int)slider.Value);
-            if (!rendering) Send("transparency:" + (int)slider.Value);
+            if (!rendering && current != null) {
+                current.transparency = (int)slider.Value;
+                if (!independent) Send("transparency:" + current.transparency);
+            }
         };
     }
 
@@ -71,10 +85,52 @@ public sealed class DesktopLyrics
 
     void Paint(int transparency)
     {
-        // Keep the plate draggable even at maximum transparency.
-        byte alpha = (byte)Math.Max(1, Math.Round(255 * (100 - transparency) / 100.0));
-        Find<Border>("Plate").Background = new SolidColorBrush(Color.FromArgb(alpha, 19, 39, 32));
+        // Apply opacity once at the window root, including text and toolbar.
+        window.Opacity = 1 - transparency / 100.0;
         Find<TextBlock>("Percent").Text = transparency + "%";
+    }
+
+    void Detach()
+    {
+        // The web controls can no longer unlock the window.
+        independent = true;
+        current.passthrough = false;
+        timer.IsEnabled = current.playing;
+        DrawLocal();
+    }
+
+    void Command(string command)
+    {
+        if (!independent) { Send(command); return; }
+        if (command == "toggle") timer.IsEnabled = !timer.IsEnabled;
+        if (command == "translate") current.translation = !current.translation;
+        if (command == "previous" || command == "next") {
+            current.index = Math.Max(0, Math.Min(cards.Count - 1, current.index + (command == "next" ? 1 : -1)));
+            current.line = 0;
+            if (timer.IsEnabled) { timer.Stop(); timer.Start(); }
+        }
+        DrawLocal();
+    }
+
+    void Advance()
+    {
+        var lines = cards[current.index];
+        do { current.line++; }
+        while (current.line < lines.Length && String.IsNullOrWhiteSpace(lines[current.line].english));
+        if (current.line == lines.Length) {
+            current.index = (current.index + 1) % cards.Count;
+            current.line = 0;
+        }
+        DrawLocal();
+    }
+
+    void DrawLocal()
+    {
+        current.caption = (current.index + 1) + " / " + cards.Count + "  ·  "
+            + (current.line > 0 ? cards[current.index][0].english + "  ·  " : "")
+            + (current.zh ? "独立模式" : "Standalone");
+        current.action = timer.IsEnabled ? (current.zh ? "暂停" : "Pause") : (current.zh ? "自动轮播" : "Auto-play");
+        Render(current);
     }
 
     const int ExtendedStyle = -20, Transparent = 0x20;
@@ -83,21 +139,32 @@ public sealed class DesktopLyrics
 
     public void Render(Frame frame)
     {
+        if (frame.cards != null) {
+            if (current == null) cards.AddRange(frame.cards);
+            return;
+        }
+        var line = cards[frame.index][frame.line];
+        current = frame;
+        window.Title = frame.zh ? "Clarity · 悬浮窗" : "Clarity · Floating window";
         Find<TextBlock>("Caption").Text = frame.caption;
         var english = Find<TextBlock>("English");
-        english.Text = frame.english;
-        english.FontSize = frame.english.Length > 160 ? 21 : frame.english.Length > 80 ? 24 : 29;
+        english.Text = line.english;
+        english.FontSize = line.english.Length > 160 ? 21 : line.english.Length > 80 ? 24 : 29;
         var chinese = Find<TextBlock>("Chinese");
-        chinese.Text = frame.chinese;
-        chinese.Visibility = String.IsNullOrWhiteSpace(frame.chinese) ? Visibility.Collapsed : Visibility.Visible;
+        chinese.Text = line.chinese;
+        chinese.Visibility = !frame.translation || String.IsNullOrWhiteSpace(line.chinese) ? Visibility.Collapsed : Visibility.Visible;
         Find<Button>("Previous").Content = frame.zh ? "上一张" : "Previous";
-        Find<Button>("Previous").IsEnabled = frame.previous;
+        Find<Button>("Previous").IsEnabled = frame.index > 0;
         Find<Button>("Play").Content = frame.action;
         Find<Button>("Next").Content = frame.zh ? "下一张" : "Next";
-        Find<Button>("Next").IsEnabled = frame.next;
+        Find<Button>("Next").IsEnabled = frame.index < cards.Count - 1;
         Find<Button>("Translate").Content = frame.zh ? "中译" : "中文";
-        Find<Button>("Dismiss").ToolTip = frame.zh ? "关闭桌面歌词" : "Close lyrics";
-        Find<TextBlock>("TransparencyLabel").Text = frame.zh ? "背景透明度" : "Transparency";
+        var standalone = Find<Button>("Standalone");
+        standalone.Visibility = independent ? Visibility.Collapsed : Visibility.Visible;
+        standalone.Content = frame.zh ? "独立模式" : "Standalone";
+        standalone.ToolTip = frame.zh ? "断开网页，使用静音轮播" : "Disconnect and use silent playback";
+        Find<Button>("Dismiss").ToolTip = frame.zh ? "关闭悬浮窗" : "Close floating window";
+        Find<TextBlock>("TransparencyLabel").Text = frame.zh ? "整体透明度" : "Transparency";
         if (!slider.IsMouseCaptureWithin) {
             rendering = true;
             slider.Value = frame.transparency;
@@ -131,7 +198,7 @@ public sealed class DesktopLyrics
 
     async Task Listen()
     {
-        var buffer = new byte[16384];
+        var buffer = new byte[2 * 1024 * 1024];
         var serializer = new JavaScriptSerializer();
         while (socket.State == WebSocketState.Open) {
             int size = 0;
@@ -142,10 +209,14 @@ public sealed class DesktopLyrics
                 if (result.MessageType != WebSocketMessageType.Text) return;
                 size += result.Count;
             } while (!result.EndOfMessage);
-            var frame = serializer.Deserialize<Frame>(Encoding.UTF8.GetString(buffer, 0, size));
-            if (frame == null || String.IsNullOrWhiteSpace(frame.english)) return;
+            var message = Encoding.UTF8.GetString(buffer, 0, size);
+            if (message == "dismiss") { window.Close(); return; }
+            var frame = serializer.Deserialize<Frame>(message);
+            if (frame == null) return;
+            if (frame.cards == null && (frame.index < 0 || frame.index >= cards.Count ||
+                frame.line < 0 || frame.line >= cards[frame.index].Length)) return;
             Render(frame);
-            if (!window.IsVisible) window.Show();
+            if (current != null && !window.IsVisible) window.Show();
         }
     }
 
@@ -157,6 +228,7 @@ public sealed class DesktopLyrics
 
     static async Task Connect(string path, string channel, string proof)
     {
+        DesktopLyrics view;
         using (var listener = new HttpListener()) {
             var endpoint = "/clarity-review/" + channel + "/";
             listener.Prefixes.Add("http://127.0.0.1:43179" + endpoint);
@@ -174,13 +246,19 @@ public sealed class DesktopLyrics
                     continue;
                 }
                 using (var peer = (await context.AcceptWebSocketAsync(null)).WebSocket) {
-                    var view = new DesktopLyrics(path, peer);
-                    await Write(peer, proof);
+                    view = new DesktopLyrics(path, peer);
+                    await Write(peer, "float2:" + proof);
                     try { await view.Listen(); }
-                    finally { if (view.window.IsVisible) view.window.Close(); }
+                    catch (WebSocketException) { /* A tab may disappear without a close frame. */ }
+                    catch (OperationCanceledException) { }
                 }
-                return;
+                break;
             }
+        }
+        // Release both the loopback listener and socket before continuing offline.
+        if (view.current != null && !view.closed.Task.IsCompleted) {
+            view.Detach();
+            await view.closed.Task;
         }
     }
 
@@ -189,7 +267,7 @@ public sealed class DesktopLyrics
         var dispatcher = Dispatcher.CurrentDispatcher;
         dispatcher.BeginInvoke(new Action(async () => {
             try { await Connect(path, channel, proof); }
-            catch (WebSocketException) { /* Closing the review also closes the overlay. */ }
+            catch (WebSocketException) { /* Connection lost before the first card. */ }
             catch (HttpListenerException) { /* The browser reports an unavailable helper. */ }
             catch (OperationCanceledException) { }
             finally { dispatcher.InvokeShutdown(); }

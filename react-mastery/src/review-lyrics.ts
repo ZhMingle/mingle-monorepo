@@ -2,6 +2,10 @@ import type {EnglishCard} from '../shared/english.ts';
 import {englishMeaning, englishTitle} from '../shared/english.ts';
 
 export const lyricsKey = 'clarity.reviewLyrics';
+export const minTransparency = 10, maxTransparency = 75;
+export function clampTransparency(value: number) {
+  return Math.min(maxTransparency, Math.max(minTransparency, value));
+}
 
 export function lyricsSettings() {
   const defaults = {transparency: 32, translation: true};
@@ -9,7 +13,7 @@ export function lyricsSettings() {
     const saved = JSON.parse(localStorage.getItem(lyricsKey) ?? '{}');
     return {
       transparency: Number.isInteger(saved.transparency) && saved.transparency >= 0 && saved.transparency <= 100
-        ? saved.transparency as number : defaults.transparency,
+        ? clampTransparency(saved.transparency) : defaults.transparency,
       translation: saved.translation !== false,
     };
   } catch { return defaults; }
@@ -23,11 +27,20 @@ export function lyricLine(card: EnglishCard, exampleIndex?: number) {
   return {english: englishTitle(card), chinese: englishMeaning(card), context: ''};
 }
 
-export type LyricsFrame = {
-  english: string; chinese: string; caption: string; action: string;
-  previous: boolean; next: boolean; zh: boolean; transparency: number; passthrough: boolean;
+// Only the content needed for offline display goes to the local window.
+// Retain empty example slots so the audio player's original indexes still match.
+export function floatingCard(card: EnglishCard) {
+  return [
+    {english: englishTitle(card), chinese: englishMeaning(card)},
+    ...(card.examples ?? []).map(({english, chinese}) => ({english, chinese})),
+  ];
+}
+
+export type FloatingFrame = {
+  index: number; line: number; caption: string; action: string; playing: boolean;
+  translation: boolean; zh: boolean; transparency: number; passthrough: boolean;
 };
-export type LyricsCommand = 'previous' | 'next' | 'toggle' | 'translate' | number;
+export type LyricsCommand = 'previous' | 'next' | 'toggle' | 'translate' | 'detach' | number;
 export type DesktopStatus = 'waiting' | 'connected' | 'closed' | 'failed';
 
 // The URI goes to Windows. Only the first half goes into the loopback URL.
@@ -42,7 +55,7 @@ export function openDesktopLyrics(
   link.click();
   let socket: WebSocket | undefined;
   let retry: ReturnType<typeof setTimeout>;
-  let connected = false, disposed = false;
+  let connected = false, disposed = false, loaded = false;
   const timeout = setTimeout(() => finish('failed'), 25000);
 
   function finish(status?: DesktopStatus) {
@@ -67,23 +80,33 @@ export function openDesktopLyrics(
     socket.onmessage = ({data}) => {
       if (disposed || typeof data !== 'string') return;
       if (!connected) {
-        if (data !== ticket.slice(16)) { finish('failed'); return; }
+        if (data !== 'float2:' + ticket.slice(16)) { finish('failed'); return; }
         connected = true;
         clearTimeout(timeout);
         onStatus('connected');
-      } else if (data === 'previous' || data === 'next' || data === 'toggle' || data === 'translate') {
+      } else if (data === 'previous' || data === 'next' || data === 'toggle' || data === 'translate' || data === 'detach') {
         onCommand(data);
       } else if (/^transparency:(?:[0-9]{1,2}|100)$/.test(data)) {
-        onCommand(Number(data.slice('transparency:'.length)));
+        onCommand(clampTransparency(Number(data.slice('transparency:'.length))));
       }
     };
   }
 
   retry = setTimeout(connect, 1100);
   return {
-    send(frame: LyricsFrame) {
-      if (connected && !disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(frame));
+    send(frame: FloatingFrame, cards: EnglishCard[]) {
+      if (!connected || disposed || socket?.readyState !== WebSocket.OPEN || !cards.length) return;
+      if (!loaded) {
+        for (let i = 0; i < cards.length; i += 24) {
+          socket.send(JSON.stringify({cards: cards.slice(i, i + 24).map(floatingCard)}));
+        }
+        loaded = true;
+      }
+      socket.send(JSON.stringify({...frame, transparency: clampTransparency(frame.transparency)}));
     },
-    close() { finish(); },
+    close(dismiss = false) {
+      if (dismiss && connected && socket?.readyState === WebSocket.OPEN) socket.send('dismiss');
+      finish();
+    },
   };
 }

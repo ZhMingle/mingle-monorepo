@@ -11,7 +11,7 @@ import EnglishAudioButton,{EnglishPlaybackNotice} from './EnglishAudioButton.tsx
 import {britishSpeechVoices,speechVoices,validSpeechVoice,type SpeechVoice} from '../shared/english-audio.ts';
 import EnglishCardDetail from './EnglishCardDetail.tsx';
 import EnglishCardWall from './EnglishCardWall.tsx';
-import EnglishReview from './EnglishReview.tsx';
+import useEnglishReview from './EnglishReview.tsx';
 import {reviewSettings} from './english-review.ts';
 import {createReviewAudioCache} from './english-review-audio.ts';
 import EnglishImageInput from './EnglishImageInput.tsx';
@@ -35,22 +35,21 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
   const [selected,setSelected]=useState('');
   const [searchSelected,setSearchSelected]=useState('');
   const [wallOpen,setWallOpen]=useState(false);
-  const [reviewOpen,setReviewOpen]=useState(false);
   const [enriching,setEnriching]=useState(false),[enrichProgress,setEnrichProgress]=useState({done:0,total:0}),[enrichError,setEnrichError]=useState('');
   const enrichingRun=useRef(false);
   const wallEntry=useRef<HTMLButtonElement>(null);
   const cardList=useRef<HTMLDivElement>(null);
   const returnPosition=useRef({x:0,y:0,list:0});
   function resetPlayback(){player.current?.stop();}
-  const reviewDeck=useRef<EnglishCard[]>([]);
-  function enterReview(){resetPlayback();reviewDeck.current=visible;setReviewOpen(true);}
-  function exitReview(){resetPlayback();reviewDeck.current=[];setReviewOpen(false);}
+  const reviewing=useRef(false);
   function enterWall(){
     returnPosition.current={x:window.scrollX,y:window.scrollY,list:cardList.current?.scrollTop??0};
-    resetPlayback();setWallOpen(true);
+    if(!reviewing.current)resetPlayback();
+    setWallOpen(true);
   }
   function exitWall(){
-    resetPlayback();setWallOpen(false);
+    if(!reviewing.current)resetPlayback();
+    setWallOpen(false);
     requestAnimationFrame(()=>{
       wallEntry.current?.focus({preventScroll:true});
       if(cardList.current)cardList.current.scrollTop=returnPosition.current.list;
@@ -152,7 +151,7 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
         if(!member&&remind&&cached&&[card.term,card.query].some(value=>englishTermKey(value)===englishTermKey(row.query)))reminders.push(card);
       }catch(e){updateRow(row.id,'failed',(e as Error).message);}
     }
-    if(reminders.length&&mounted.current&&!reviewDeck.current.length)ensurePlayer().sequence(reminders.map(card=>({key:playbackKey(card.id,'term'),cardId:card.id,part:'reminder',text:card.term,label:card.term})),speechOptions());
+    if(reminders.length&&mounted.current&&!reviewing.current)ensurePlayer().sequence(reminders.map(card=>({key:playbackKey(card.id,'term'),cardId:card.id,part:'reminder',text:card.term,label:card.term})),speechOptions());
   }
   function lookup(value?:string,retry:LookupResult|false=false,remind=true){
     const input=(value??query).trim();
@@ -203,6 +202,11 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
       {speechEngine==='browser'&&<small>{voices.some(isNaturalVoice)?text('使用浏览器提供的英语声音。','Uses English voices supplied by your browser.'):text('当前浏览器没有自然英语音色，备用声音可能较机械。','This browser has no natural English voice; backup speech may sound robotic.')}</small>}
     </div>);
   const playbackFeedback=<EnglishPlaybackNotice playback={playback} onRetry={()=>player.current?.retry()} onDismiss={resetPlayback}/>;
+  const {dialog,reviewOpen,enterReview,running,floatingButton}=useEnglishReview({
+    visible,numbers:displayNumbers,initialId:active?.id??'',playback,feedback:playbackFeedback,
+    neural:speechEngine==='neural',onSequence:reviewSequence,onStop:resetPlayback,
+  });
+  reviewing.current=running;
   return <div className="english-notebook">
     <section className="english-search-panel" aria-label={text('添加英语卡片','Add English cards')}>
       <form className="english-entry-row" onSubmit={e=>{e.preventDefault();void lookup();}}>
@@ -233,7 +237,7 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
       </div>
     </section>
     {error&&<div className="error-banner" role="alert"><span>{error}</span>{loading?null:<button onClick={()=>void load()}>{text('刷新卡片库','Reload notebook')}</button>}</div>}
-    <div className="english-library-heading"><h2><BookOpen size={20}/>{text('我的英语积累','My English notebook')}</h2><div className="english-library-actions">{(enriching||enrichError)&&<button className="secondary" disabled={enriching} title={enrichError} onClick={()=>void enrichLibrary()}>{enriching?<LoaderCircle size={16} className="spin"/>:<Sparkles size={16}/>} {enriching?text(`整理语块 ${enrichProgress.done}/${enrichProgress.total}`,`Preparing chunks ${enrichProgress.done}/${enrichProgress.total}`):text('继续整理语块','Retry chunk preparation')}</button>}<button className="secondary" disabled={!visible.length} onClick={enterReview}><GalleryHorizontalEnd size={17}/>{text('过卡片','Review cards')}</button><button ref={wallEntry} className="secondary" onClick={enterWall}><Maximize2 size={17}/>{text('全屏卡片','Full-screen cards')}</button></div></div>
+    <div className="english-library-heading"><h2><BookOpen size={20}/>{text('我的英语积累','My English notebook')}</h2><div className="english-library-actions">{(enriching||enrichError)&&<button className="secondary" disabled={enriching} title={enrichError} onClick={()=>void enrichLibrary()}>{enriching?<LoaderCircle size={16} className="spin"/>:<Sparkles size={16}/>} {enriching?text(`整理语块 ${enrichProgress.done}/${enrichProgress.total}`,`Preparing chunks ${enrichProgress.done}/${enrichProgress.total}`):text('继续整理语块','Retry chunk preparation')}</button>}<button className="secondary" disabled={!visible.length} onClick={enterReview}><GalleryHorizontalEnd size={17}/>{text('过卡片','Review cards')}</button>{!wallOpen&&!reviewOpen&&floatingButton}<button ref={wallEntry} className="secondary" onClick={enterWall}><Maximize2 size={17}/>{text('全屏卡片','Full-screen cards')}</button></div></div>
     {enrichError&&<p className="english-status" role="alert">{enrichError}</p>}
     {!wallOpen&&!reviewOpen&&<>{voiceSettings}{playbackFeedback}</>}
     <div className="english-library">
@@ -244,7 +248,7 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
       </aside>
       {active?<EnglishCardDetail key={active.id} playback={playback} card={active} number={displayNumbers.get(active.id)} editing={editing} working={working} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>void lookup(term,false,false)}/>:<div className="english-welcome"><span className="english-welcome-icon"><BookOpen size={32}/></span><span className="english-kicker">YOUR EVERYDAY WORDS</span><h2>{text('从今天遇到的那个词开始。','Start with a word from your day.')}</h2><p>{text('不必一次学很多。把看过却不会用的表达留在这里，下次遇到，就熟悉一点。','You don’t need a long word list. Save an expression you want to use, and get a little more familiar with it.')}</p><div>{['figure out','I’m down','take your time'].map(term=><button key={term} disabled={working} onClick={()=>void lookup(term,false,false)}>{term}<ArrowUpRight size={14}/></button>)}</div><small>{text('每张卡片：简短意思 · 使用场景 · 例句 · 一个易错点','Each card: meaning · usage · examples · one common pitfall')}</small></div>}
     </div>
-    {wallOpen&&!reviewOpen&&<EnglishCardWall cards={cards} visible={visible} numbers={displayNumbers} filter={filter} onFilter={changeFilter} tab={tab} onTab={changeTab} loading={loading} editing={editing} working={working} error={error} onReload={()=>void load()} onExit={exitWall} onReview={enterReview} onResetPlayback={resetPlayback} voiceSettings={voiceSettings} playback={playback} playbackFeedback={playbackFeedback} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>{exitWall();void lookup(term,false,false);}}/>}
-    {reviewOpen&&reviewDeck.current.length>0&&<EnglishReview cards={reviewDeck.current} numbers={displayNumbers} initialId={active?.id??''} playback={playback} feedback={playbackFeedback} neural={speechEngine==='neural'} onSequence={reviewSequence} onStop={resetPlayback} onExit={exitReview}/>}
+    {wallOpen&&!reviewOpen&&<EnglishCardWall floatingButton={floatingButton} cards={cards} visible={visible} numbers={displayNumbers} filter={filter} onFilter={changeFilter} tab={tab} onTab={changeTab} loading={loading} editing={editing} working={working} error={error} onReload={()=>void load()} onExit={exitWall} onReview={enterReview} onResetPlayback={resetPlayback} voiceSettings={voiceSettings} playback={playback} playbackFeedback={playbackFeedback} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>{exitWall();void lookup(term,false,false);}}/>}
+    {dialog}
   </div>;
 }

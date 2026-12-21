@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {EnglishCard} from '../shared/english.ts';
-import {lyricLine, lyricsSettings, openDesktopLyrics} from '../src/review-lyrics.ts';
-import type {LyricsFrame} from '../src/review-lyrics.ts';
+import {floatingCard, lyricLine, lyricsSettings, openDesktopLyrics} from '../src/review-lyrics.ts';
+import type {FloatingFrame} from '../src/review-lyrics.ts';
 
-test('lyrics use the chunk and the exact saved example index, with the matching translation', () => {
+test('the floating window receives only display text and retains original example indexes', () => {
   const card = {
     term: 'walk', meaning: '走路', chunk: {english: 'walk me through', chinese: '带我了解'},
     examples: [{english: '', chinese: ''}, {english: 'Walk me through your approach.', chinese: '说说你的思路。'}],
@@ -14,6 +14,7 @@ test('lyrics use the chunk and the exact saved example index, with the matching 
   assert.deepEqual(lyricLine(card, 0), lyricLine(card));
   assert.deepEqual(lyricLine(card, 3), lyricLine(card));
   assert.equal(lyricLine({...card, chunk: undefined}).english, card.term);
+  assert.deepEqual(floatingCard({...card, id:'private', context:'source note'}), [card.chunk, ...card.examples]);
 });
 
 test('display preferences validate both slider limits and never restore click-through', t => {
@@ -25,14 +26,14 @@ test('display preferences validate both slider limits and never restore click-th
     else Reflect.deleteProperty(globalThis, 'localStorage');
   });
   assert.deepEqual(lyricsSettings(), {transparency: 32, translation: true});
-  for (const transparency of [0, 100, -1, 101, null, '25']) {
+  for (const [transparency, expected] of [[0,10],[10,10],[55,55],[75,75],[100,75],[-1,32],[101,32],[null,32],['25',32]]) {
     saved = JSON.stringify({transparency, translation: false, passthrough: true});
-    assert.deepEqual(lyricsSettings(), {transparency: transparency === 0 || transparency === 100 ? transparency : 32, translation: false});
+    assert.deepEqual(lyricsSettings(), {transparency: expected, translation: false});
   }
 });
 
-for (const mode of ['success', 'wrong proof', 'cancel', 'timeout']) {
-  test('desktop lyrics session: ' + mode, t => {
+for (const mode of ['success', 'dismiss', 'detach', 'wrong proof', 'cancel', 'timeout']) {
+  test('floating window session: ' + mode, t => {
     t.mock.timers.enable({apis: ['setTimeout']});
     let uri = '';
     const messages: string[] = [], events: (string | number)[] = [];
@@ -59,8 +60,9 @@ for (const mode of ['success', 'wrong proof', 'cancel', 'timeout']) {
     const handle = openDesktopLyrics(state => events.push(state), command => events.push(command));
     assert.match(uri, /^clarity-lyrics:\/\/open\/[0-9a-f]{32}$/);
     const ticket = uri.slice(-32);
-    const frame: LyricsFrame = {english: 'private', chinese: '', caption: '1 / 1', action: 'Play',
-      previous: false, next: false, zh: false, transparency: 10, passthrough: false};
+    const cards = Array.from({length:25}, (_, i) => ({term:'card '+i, meaning:'meaning', context:'private'} as EnglishCard));
+    const frame: FloatingFrame = {index: 0, line: 0, caption: '1 / 25', action: 'Play', playing:false,
+      translation:true, zh: false, transparency: 100, passthrough: false};
     t.mock.timers.tick(1100);
     assert.equal(sockets[0].url, 'ws://127.0.0.1:43179/clarity-review/' + ticket.slice(0, 16) + '/');
     sockets[0].close();
@@ -68,17 +70,28 @@ for (const mode of ['success', 'wrong proof', 'cancel', 'timeout']) {
     t.mock.timers.tick(800);
     if (mode === 'cancel') { assert.equal(sockets.length, 1); return; }
     const peer = sockets[1];
-    handle.send(frame);
+    handle.send(frame, cards);
     assert.equal(messages.length, 0);
     if (mode === 'timeout') t.mock.timers.tick(25000);
-    peer.onmessage({data: mode === 'wrong proof' ? 'bad' : ticket.slice(16)});
-    handle.send(frame);
-    for (const data of ['next', 'transparency:0', 'transparency:100', 'transparency:101', 'transparency:-1', 'other']) {
+    peer.onmessage({data: mode === 'wrong proof' ? 'bad' : 'float2:' + ticket.slice(16)});
+    handle.send(frame, cards);
+    if (mode === 'detach' || mode === 'dismiss') {
+      handle.close(mode === 'dismiss');
+      assert.equal(messages.at(-1) === 'dismiss', mode === 'dismiss');
+      assert.equal(peer.readyState, 3);
+      return;
+    }
+    for (const data of ['next', 'transparency:0', 'transparency:100', 'transparency:101', 'transparency:-1', 'other', 'detach']) {
       peer.onmessage({data});
     }
     if (mode === 'success') {
-      assert.deepEqual(events, ['connected', 'next', 0, 100]);
-      assert.deepEqual(messages, [JSON.stringify(frame)]);
+      assert.deepEqual(events, ['connected', 'next', 10, 75, 'detach']);
+      handle.send({...frame,index:1}, cards);
+      assert.equal(messages.length, 4);
+      assert.deepEqual(JSON.parse(messages[0]).cards, cards.slice(0,24).map(floatingCard));
+      assert.deepEqual(JSON.parse(messages[1]).cards, [floatingCard(cards[24])]);
+      assert.deepEqual(JSON.parse(messages[2]), {...frame, transparency:75});
+      assert.ok(!messages.join('').includes('private'));
       peer.close();
       assert.equal(events.at(-1), 'closed');
     } else {

@@ -12,6 +12,7 @@ import {playbackKey} from './english-playback.ts';
 import './english-card-wall.css';
 
 type WallProps=Pick<EnglishDetailProps,'editing'|'working'|'playback'|'onFavorite'|'onRemove'|'onSpeak'|'onLookup'>&{
+  floatingButton:ReactNode;
   cards:EnglishCard[];visible:EnglishCard[];numbers:Map<string,number>;filter:string;onFilter:(value:string)=>void;
   tab:'all'|'word'|'expression'|'favorite';onTab:(value:'all'|'word'|'expression'|'favorite')=>void;
   loading:boolean;error:string;onReload:()=>void;onExit:()=>void;onReview:()=>void;onResetPlayback:()=>void;voiceSettings:ReactNode;playbackFeedback:ReactNode;
@@ -28,6 +29,7 @@ export default function EnglishCardWall(props:WallProps){
       <div className="english-tabs" role="group" aria-label={text('筛选卡片','Filter cards')}>{(['all','word','expression','favorite'] as const).map(tab=><button key={tab} aria-pressed={props.tab===tab} className={props.tab===tab?'active':''} onClick={()=>props.onTab(tab)}>{({all:text('全部','All'),word:text('单词','Words'),expression:text('表达','Phrases'),favorite:text('收藏','Starred')})[tab]}</button>)}</div>
       <details className="english-wall-voices"><summary><SlidersHorizontal size={17}/>{text('声音设置','Voice settings')}</summary>{props.voiceSettings}</details>
       <button className="secondary" disabled={!props.visible.length} onClick={props.onReview}><GalleryHorizontalEnd size={17}/>{text('过卡片','Review cards')}</button>
+      {props.floatingButton}
     </div>
     <div className="english-wall-feedback">
       {props.error&&<div className="error-banner" role="alert"><span>{props.error}</span><button onClick={props.onReload}>{text('刷新卡片库','Reload notebook')}</button></div>}

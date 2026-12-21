@@ -5,7 +5,7 @@ $powershellPath = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\pow
 $command = '"{0}" -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}" "%1"' -f $powershellPath, $scriptPath
 $protocol = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\Classes\clarity-lyrics')
 try {
-    $protocol.SetValue('', 'URL:Clarity desktop lyrics')
+    $protocol.SetValue('', 'URL:Clarity floating window')
     $protocol.SetValue('URL Protocol', '')
     $openCommand = $protocol.CreateSubKey('shell\open\command')
     try { $openCommand.SetValue('', $command) } finally { $openCommand.Dispose() }
