@@ -121,7 +121,7 @@ export async function englishAudio(input:Record<string,unknown>){
   if(db.prepare('UPDATE speech_cache SET used_at=? WHERE id=?').run(Date.now(),cacheId).changes)return clip(true);
   let task=pending.get(cacheId);
   if(!task){
-    if(!speechStatus().ready)throw fail('本机自然语音未连接。请在电脑上运行 Start.bat 并保持在线；已生成的音频仍可播放。 / Local neural speech is offline. Run Start.bat on your computer. Cached clips remain available.',503);
+    if(!speechStatus().ready)throw fail('自然语音暂时不可用，已有录音仍可播放。 / Speech is offline. Saved recordings remain available.',503);
     const now=Date.now();
     const active=db.prepare("SELECT id,deadline FROM speech_jobs WHERE cache_id=? AND state IN ('running','queued') AND deadline>?").get(cacheId,now);
     const id=active?String(active.id):randomUUID(),deadline=active?Number(active.deadline):now+120000;

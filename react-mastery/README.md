@@ -18,15 +18,15 @@
 
 「过卡片」入口位于积累区标题旁和全屏卡片工具栏。默认每张读 **3 遍**，可设 1–20 遍；支持手动下一张或读完自动下一张、暂停/继续、上一张、重读和显示释义。只按真实播放结束事件计数；失败时停下来重试，退出后停止朗读。沿用当前筛选和语音设置。
 
-**悬浮窗**。在 Windows 电脑上运行一次最新版 `Start.bat`，从「英语积累 → 悬浮窗 → 开启悬浮窗」直接打开。全屏卡片和过卡片里也有同一入口。首次使用时按浏览器提示允许打开程序和访问本地网络。小窗从当前选中的卡片开始，载入这次筛选的语块、释义和双语例句。退出「过卡片」后仍可继续朗读。可以勾选「读完自动下一张」。
+**悬浮窗**。打开「英语积累 → 悬浮窗 → 浏览器画中画」，即可在支持画中画的浏览器里置顶过卡片，无需下载文件或启动本机服务。在已配置的 Windows 电脑上还可选择「开启悬浮窗」，使用下面的透明度和独立模式。全屏卡片和过卡片里也有同一入口。小窗从当前选中的卡片开始，载入这次筛选的语块、释义和双语例句。退出「过卡片」后仍可继续朗读。
 
 拖动卡片可移动小窗，鼠标悬停显示工具栏。「整体透明度」同时调节文字、底色和控件，范围为 10%–75%，最淡时保留 25% 可见度。在网页的「悬浮窗已开启」中勾选「鼠标穿透」，可操作下面的软件。取消勾选即可恢复小窗操作。
 
-点击悬浮窗工具栏的「独立模式」，或离开英语积累、关闭网页，小窗会断开网页连接并解除鼠标穿透。独立模式支持手动翻页、切换中译和静音轮播，每 5 秒切换一条内容。网页朗读停止，轮播不计入朗读次数或学习记录。小窗只在内存中保留当前这批卡片，点 × 关闭后释放。重新打开即可载入最新筛选结果。备用的「浏览器画中画」需要保留网页，透明度固定。
+点击悬浮窗工具栏的「独立模式」，或离开英语积累、关闭网页，小窗会断开网页连接并解除鼠标穿透。独立模式支持手动翻页、切换中译和静音轮播，每 5 秒切换一条内容。网页朗读停止，轮播不计入朗读次数或学习记录。小窗只在内存中保留当前这批卡片，点 × 关闭后释放。重新打开即可载入最新筛选结果。「浏览器画中画」需要保留网页，透明度固定。
 
 输入自写句子时，先去掉误粘贴的重复词头并纠正语法，再保存整理后的例句及翻译；原输入保留在查询记录，修改说明显示在卡片中。例句会按大小写、空白、引号和句尾标点去重。已知的旧重复词头例句会精确修复，并在私人数据库内保留修改前备份。
 
-英语朗读默认使用免费的 **Kokoro 本机神经语音**，提供美式 Heart 和英式 Emma。单词、例句和试听按钮直接显示准备、播放、完成与失败状态，再点可取消或停止；不再插入会挤动页面的播放器。手机限制自动播放时，点击浮动提示即可继续。新音频需要电脑在线；已生成音频会保存在私人云端缓存，电脑离线仍可重播。不使用付费语音 API，浏览器语音可手动选择备用。安装和边界见 [本机语音说明](local-speech/README.md)。
+普通账号使用浏览器自带的英语朗读。站主账号还可使用 **Kokoro 自然语音**。录音暂时无法获取时，可点「重试」，或在支持语音的浏览器里点「用浏览器朗读」，从当前句继续并保留后面的播放队列。语音服务离线时，已有录音仍可播放。站主维护说明见 [本机语音说明](local-speech/README.md)。
 
 重复输入已保存的单词或短语时，打开原卡片，并用英文轻松吐槽一句、解释保存的意思；12 种开场随机变化，同一个词不连续重复。英文释义由现有 Codex 连接翻译后缓存，不另开付费 API；首次准备需要电脑在线。批量重复项依次朗读，点击朗读按钮可停止，不新增重复卡片或改动学习进度。
 
@@ -87,7 +87,7 @@ A local-first AI learning platform for React, TypeScript, HTML/CSS, C#/.NET, Nod
 
 分享线上「英语积累」链接即可。访客使用自己的 ChatGPT 账号登录后，可在网页内添加单词、标记复习、保存知识点笔记，换设备登录同一账号即可继续。个人 ChatGPT 套餐用于站内 AI 需要单独获准接入，当前尚未开通。
 
-在侧栏底部打开「连接与数据」，在原先配置桥接的 Windows 电脑上展开重连选项，点击 **连接 Codex** 即可手动唤起本机连接，无需回到聊天中操作。更新后在 Windows 电脑运行一次 `Start.bat`，注册 `clarity-codex://connect`；浏览器首次询问时允许打开。未登录时会启动官方 Codex 登录流程，随后连接现有云端桥接。打开连接设置或从登录窗口返回时，页面会自动检查状态。点击连接后最多检查 8 秒，也可以随时点击「检查连接」立即重查。若点击后一直没有弹窗，可点「下载本机连接器」，双击下载文件后再检查连接；连接器不包含账号凭据。换电脑或手机时，登录同一工作区后点「检查连接」即可。提供 AI 的原电脑须保持开机、联网且不休眠。连接状态不保证请求额度或网络正常，实际 AI 失败仍如实显示。
+站主可在已配置的电脑上检查本机连接。启动器、连接器和模型相关操作只用于本地维护。普通用户直接在网页学习，不需要项目文件。
 
 The **Full-screen cards** button on the right of **My English notebook** opens a card wall across the browser viewport, with more columns on larger displays and a single column on phones. Search and category filters stay synchronized with the normal notebook. Cards offer speech and favorites, and open their complete details in a modal. Esc returns from details to the wall, then exits the wall; the exit button restores the notebook selection and scroll position. Reading settings are available inside the wall and use the existing private audio service. Switching views stops pending playback to prevent a late response from speaking after exit.
 
@@ -95,7 +95,7 @@ The English notebook title sits in the workspace top bar. Its main input accepts
 
 The main navigation contains Learning desk, Learning paths, and English notebook. The notebook saves English words and phrases with AI explanations, examples, favorites, search, and JSON export. Card headings show continuous notebook ordinals: deleting a card closes the display gap, new cards follow insertion order, and reopening a saved card does not reorder the notebook. Search uses these display numbers; filtering retains each card's notebook number. Stored IDs and archival numbers remain unchanged. The retired Understanding lab, Review queue and Evidence journal routes return to the desk; their saved data remains available to the existing storage and export mechanisms. Git choice exercises display starting facts and numbered actions separately, with command text preserved exactly. Complex shell blocks retain the original code display.
 
-English read-out gives feedback on the original reading button: a spinner while preparing, an animated wave during actual playback, and a brief check after completion. Click the active button again to cancel preparation or stop speech. Audio creates no player, paragraphs or controls in the page layout, so playback does not move the cards. Failures and autoplay blocking use a floating retry notice; a second tap plays the already prepared clip. Kokoro remains the default, and explicitly selected browser speech still waits for its voice inventory and tries other available English voices when needed. No paid speech API is enabled.
+English read-out gives feedback on the original reading button: a spinner while preparing, an animated wave during actual playback, and a brief check after completion. Click the active button again to cancel preparation or stop speech. Audio creates no player, paragraphs or controls in the page layout, so playback does not move the cards. Failures and autoplay blocking use a floating retry notice; a second tap plays the already prepared clip. Members use browser speech. The owner can switch from an unavailable recording to browser speech without losing the current review queue. No paid speech API is enabled.
 
 
 All AI requests share the bilingual writing standard in server/writing-style.ts: plain English, natural Chinese, short sentences and concrete actions. It applies to generated questions, assessment feedback, tutoring and translations, including polishing awkward existing target-language prose. Prose uses a direct spoken teaching tone and refers to actual code identifiers instead of inventing translated component names. Translation receives a small list of names extracted from authored starter code; it does not inspect learner drafts or submitted code. Task rules follow the user action order and can use up to eight separate requirements instead of squeezing several rules into one bullet. Existing multi-rule text can use line breaks, which the practice page renders directly. It preserves technical conditions, code, learner quotations and scoring rules. The writing-standard version is part of the translation cache key, so older wording is refreshed when a page is visited instead of translating the entire catalog in advance.

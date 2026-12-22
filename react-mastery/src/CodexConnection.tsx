@@ -62,7 +62,7 @@ export default function CodexConnection({connection, cloud=false, onConnection}:
   else if(busy==='launch') status=say('Opening the connector…','正在打开本机连接器…');
   else if(busy==='check') status=say('Checking connection…','正在检查连接…');
   const launchLink=<a className="primary" href={codexConnectURL} onClick={()=>void check('launch')}><Link2 size={16}/> {say('Connect Codex','连接 Codex')}</a>;
-  const fallback=<p className="muted">{say('If nothing opens, run Start.bat in your Clarity folder or ','如果没有弹窗，请运行 Clarity 文件夹里的 Start.bat，或')}<a className="text-button" href="/Connect-Clarity-Codex.cmd" download>{say('download the connector','下载本机连接器')}</a>{say(' and double-click it.','并双击运行。')}</p>;
+  const fallback=<p className="muted">{say('If nothing opens, try again on the configured computer.','如果没有弹窗，请在已配置连接的电脑上重试。')}</p>;
   return <div className="codex-connection">
     <p className="codex-status" role="status"><span className={`connection-dot ${connection.available && !error?'':'offline'}`}/>{status}</p>
     {!apiProvider && mac && <MacConnection cloud={cloud}/>}

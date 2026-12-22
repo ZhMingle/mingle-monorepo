@@ -26,7 +26,8 @@ export function createEnglishPlayback({loadClip,prepare,createAudio,synth,create
   function stop(){queue=[];cancel();publish({...idlePlayback});}
   function valid(ticket:number){return !disposed&&ticket===generation;}
   function fail(ticket:number,failure:NonNullable<PlaybackState['failure']>,error?:string){
-    if(!valid(ticket))return;const previous=state;queue=[];cancel();publish({...previous,phase:'error',failure,error});
+    // Hold the remaining review queue until the learner retries or stops.
+    if(!valid(ticket))return;const previous=state;cancel();publish({...previous,phase:'error',failure,error});
   }
   function deadline(ticket:number,ms:number){clearTimer();timer=setTimeout(()=>fail(ticket,'timeout'),ms);}
   function finished(ticket:number){
@@ -44,7 +45,7 @@ export function createEnglishPlayback({loadClip,prepare,createAudio,synth,create
     }catch{fail(ticket,'audio');}
   }
   async function start(selection:SpeechSelection,options:SpeechOptions){
-    options={...options,voice:selection.voice??options.voice};
+    if(options.engine==='neural')options={...options,voice:selection.voice??options.voice};
     cancel();last={selection:{...selection},options:{...options}};const ticket=generation;
     publish({key:selection.key,label:selection.label??selection.text,cardId:selection.cardId,part:selection.part,index:selection.index,iteration:selection.iteration,repetitions:selection.repetitions,iterationComplete:selection.iterationComplete,voice:options.voice,phase:'loading'});
     const pending=new AbortController();request=pending;
@@ -88,5 +89,12 @@ export function createEnglishPlayback({loadClip,prepare,createAudio,synth,create
     queue=[];
     void start(selection,options);
   }
-  return {toggle,stop,sequence(selections:SpeechSelection[],options:SpeechOptions){if(disposed||!selections.length)return;queue=selections.slice(1).map(selection=>({selection,options:{...options}}));void start(selections[0],options);},retry(){if(last&&!disposed)toggle(last.selection,last.options);},setRate(rate:number){if(audio)audio.playbackRate=rate;if(last)last.options.rate=rate;for(const item of queue)item.options.rate=rate;},getState:()=>state,dispose(){disposed=true;queue=[];cancel();}};
+  function retry(options?:SpeechOptions){
+    if(!last||disposed)return;
+    if(state.phase==='ready'){toggle(last.selection,last.options);return;}
+    if(state.phase!=='error')return;
+    if(options)for(const item of queue)item.options={...options};
+    void start(last.selection,options??last.options);
+  }
+  return {toggle,stop,retry,sequence(selections:SpeechSelection[],options:SpeechOptions){if(disposed||!selections.length)return;queue=selections.slice(1).map(selection=>({selection,options:{...options}}));void start(selections[0],options);},setRate(rate:number){if(audio)audio.playbackRate=rate;if(last)last.options.rate=rate;for(const item of queue)item.options.rate=rate;},getState:()=>state,dispose(){disposed=true;queue=[];cancel();}};
 }

@@ -29,7 +29,7 @@ export async function codexLoginConnection() {
   const available=executable?await new Promise<boolean>(resolveStatus=>{
     execFile(executable,['login','status'],{windowsHide:true,timeout:8000,maxBuffer:16000},error=>resolveStatus(!error));
   }):false;
-  return {available,provider:'Codex local sign-in',message:available?'Codex is signed in. AI requests verify network and allowance.':executable?'Codex sign-in is needed. Click Connect Codex.':'Codex CLI not found. Install Codex and run Start.bat.'};
+  return {available,provider:'Codex local sign-in',message:available?'Codex is signed in. AI requests verify network and allowance.':executable?'Codex sign-in is needed. Click Connect Codex.':'Codex was not found on this computer.'};
 }
 export async function runLocalCodex<T>(prompt:string, outputSchema:unknown, images:AiImage[], work:string):Promise<T> {
   const executable = findCodex();

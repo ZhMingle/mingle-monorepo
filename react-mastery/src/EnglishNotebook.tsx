@@ -196,15 +196,21 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
   }
   const readCard=(card:EnglishCard,part:'term'|'example',index?:number)=>void speak(part==='term'?englishTitle(card):card.examples[index!].english,part,index,card.id);
   const reviewSequence=(items:SpeechSelection[])=>ensurePlayer().sequence(items,speechOptions());
-  const voiceSettings=(<div className="english-voice-settings"><label>{text('朗读方式','Speech source')} <select value={speechEngine} onChange={e=>{resetPlayback();setSpeechEngine(e.target.value as 'neural'|'browser');}}>{!member&&<option value="neural">{text('自然语音（本机模型）','Neural speech (local model)')}</option>}{'speechSynthesis' in window&&<option value="browser">{text('浏览器语音（备用）','Browser speech (backup)')}</option>}</select></label>
+  const voiceSettings=(<div className="english-voice-settings"><label>{text('朗读方式','Speech source')} <select value={speechEngine} onChange={e=>{resetPlayback();setSpeechEngine(e.target.value as 'neural'|'browser');}}>{!member&&<option value="neural">{text('自然语音（本机模型）','Neural speech (local model)')}</option>}{'speechSynthesis' in window&&<option value="browser">{text('浏览器语音','Browser voice')}</option>}</select></label>
       {speechEngine==='neural'?<label>{text('声音','Voice')} <select value={neuralVoice} onChange={e=>{resetPlayback();setNeuralVoice(e.target.value as SpeechVoice);try{localStorage.setItem('clarity.neuralVoice',e.target.value);}catch{}}}>{speechVoices.map(voice=><option key={voice.id} value={voice.id}>{zh?voice.zh:voice.name}</option>)}</select></label>:<label>{text('浏览器声音','Browser voice')} <select value={voices.some(voice=>voice.voiceURI===voiceURI)?voiceURI:''} onChange={e=>{resetPlayback();setVoiceURI(e.target.value);try{localStorage.setItem('clarity.englishVoice',e.target.value);}catch{}}}><option value="">{text('自动选择','Automatic')}</option>{voices.map(voice=><option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}</select></label>}
       <label>{text('语速','Speed')} <select value={speechRate} onChange={e=>setSpeechRate(Number(e.target.value))}><option value={.85}>{text('稍慢','Slower')}</option><option value={1}>{text('正常','Normal')}</option><option value={1.1}>{text('稍快','Faster')}</option></select></label><EnglishAudioButton playback={playback} target={playbackKey(undefined,'preview')} label={text('试听声音','Preview voice')} className="english-preview-audio" size={17} onClick={()=>speak('Could you give me a hand? I am trying to figure this out.','preview')}>{text('试听声音','Preview voice')}</EnglishAudioButton>
-      {speechEngine==='browser'&&<small>{voices.some(isNaturalVoice)?text('使用浏览器提供的英语声音。','Uses English voices supplied by your browser.'):text('当前浏览器没有自然英语音色，备用声音可能较机械。','This browser has no natural English voice; backup speech may sound robotic.')}</small>}
+      {speechEngine==='browser'&&<small>{voices.some(isNaturalVoice)?text('使用浏览器提供的英语声音。','Uses English voices supplied by your browser.'):text('使用当前设备提供的英语声音。','Uses English voices available on this device.')}</small>}
     </div>);
-  const playbackFeedback=<EnglishPlaybackNotice playback={playback} onRetry={()=>player.current?.retry()} onDismiss={resetPlayback}/>;
+  const browserSpeech=typeof window.speechSynthesis?.speak==='function'&&typeof window.SpeechSynthesisUtterance==='function';
+  function continueInBrowser(){
+    setSpeechEngine('browser');
+    player.current?.retry({engine:'browser',voice:voiceURI,rate:speechRate});
+  }
+  const playbackFeedback=<EnglishPlaybackNotice playback={playback} onRetry={()=>player.current?.retry()} onDismiss={resetPlayback}
+    onBrowser={speechEngine==='neural'&&browserSpeech&&playback.part!=='reminder'?continueInBrowser:undefined}/>;
   const {dialog,reviewOpen,enterReview,running,floatingButton}=useEnglishReview({
     visible,numbers:displayNumbers,initialId:active?.id??'',playback,feedback:playbackFeedback,
-    neural:speechEngine==='neural',onSequence:reviewSequence,onStop:resetPlayback,
+    neural:speechEngine==='neural',preferBrowser:member,onSequence:reviewSequence,onStop:resetPlayback,
   });
   reviewing.current=running;
   return <div className="english-notebook">

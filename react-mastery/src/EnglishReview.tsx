@@ -15,7 +15,7 @@ import './english-review.css';
 
 // The notebook owns one playback session. Either view can open or close without
 // restarting that session or changing the other view's filtered deck.
-export default function useEnglishReview({visible,numbers,initialId,playback,feedback,neural=true,onSequence,onStop}:{visible:EnglishCard[];numbers:Map<string,number>;initialId:string;playback:PlaybackState;feedback:ReactNode;neural?:boolean;onSequence:(items:SpeechSelection[])=>void;onStop:()=>void}){
+export default function useEnglishReview({visible,numbers,initialId,playback,feedback,neural,preferBrowser,onSequence,onStop}:{visible:EnglishCard[];numbers:Map<string,number>;initialId:string;playback:PlaybackState;feedback:ReactNode;neural:boolean;preferBrowser:boolean;onSequence:(items:SpeechSelection[])=>void;onStop:()=>void}){
   const {language}=useLanguage(),zh=language==='zh',text=(cn:string,en:string)=>zh?cn:en;
   const [reviewOpen,setReviewOpen]=useState(false);
   const [deck,setDeck]=useState<EnglishCard[]|null>(null);
@@ -48,7 +48,7 @@ export default function useEnglishReview({visible,numbers,initialId,playback,fee
     :end?text('本张已读完','Complete')
     :text(`第 ${playback.iteration??1} / ${preferences.repetitions} 遍`,`Reading ${playback.iteration??1} / ${preferences.repetitions}`);
   const floating=useFloatingWindow({
-    cards,index,exampleIndex,status,playing:active,onToggle:toggle,onMove:position=>start(position),
+    cards,index,exampleIndex,status,preferBrowser,playing:active,onToggle:toggle,onMove:position=>start(position),
     automatic:preferences.automatic,onAutomatic:automatic=>configure({automatic}),
     action:active?text('暂停','Pause'):end?text('重读','Replay'):text('播放','Play'),
   });

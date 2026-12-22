@@ -10,15 +10,16 @@ import playerCss from './lyrics-player.css?inline';
 
 type DocumentPiP = {requestWindow: (options: {width: number; height: number}) => Promise<Window>};
 type Props = {
-  cards: EnglishCard[]; exampleIndex?: number; index: number; playing: boolean;
+  cards: EnglishCard[]; exampleIndex?: number; index: number; playing: boolean; preferBrowser: boolean;
   automatic: boolean; onAutomatic: (value: boolean) => void;
   status: string; action: string; onToggle: () => void; onMove: (index: number) => void;
 };
 
-export default function useFloatingWindow({cards, exampleIndex, index, playing, automatic, onAutomatic, status, action, onToggle, onMove}: Props) {
+export default function useFloatingWindow({cards, exampleIndex, index, playing, preferBrowser, automatic, onAutomatic, status, action, onToggle, onMove}: Props) {
   const zh = useLanguage().language === 'zh';
   const t = (cn: string, en: string) => zh ? cn : en;
   const windows = /Windows/i.test(navigator.userAgent);
+  const [showDesktop, setShowDesktop] = useState(windows && !preferBrowser);
   const pip = (window as Window & {documentPictureInPicture?: DocumentPiP}).documentPictureInPicture;
   const [options, setOptions] = useState(lyricsSettings);
   const [passthrough, setPassthrough] = useState(false);
@@ -125,9 +126,9 @@ export default function useFloatingWindow({cards, exampleIndex, index, playing, 
         <button aria-label={t('收起设置', 'Hide settings')} popoverTarget="review-lyrics" popoverTargetAction="hide"><X size={18}/></button>
       </div>
       <div className="lyrics-sample">
-        <div style={{opacity: windows && !player ? 1 - options.transparency / 100 : 1}}>{lines}</div>
+        <div style={{opacity: showDesktop && !player ? 1 - options.transparency / 100 : 1}}>{lines}</div>
       </div>
-      {windows && !player && <label className="lyrics-slider">{t('整体透明度', 'Window transparency')}
+      {showDesktop && !player && <label className="lyrics-slider">{t('整体透明度', 'Window transparency')}
         <input type="range" min={minTransparency} max={maxTransparency} value={options.transparency} onChange={event => command(event.target.valueAsNumber)}/>
         <output>{options.transparency}%</output>
       </label>}
@@ -136,24 +137,27 @@ export default function useFloatingWindow({cards, exampleIndex, index, playing, 
         <label><input type="checkbox" checked={automatic} onChange={event => onAutomatic(event.target.checked)}/>{t('读完自动下一张', 'Next after reading')}</label>
         {connected && <label><input type="checkbox" checked={passthrough} onChange={event => setPassthrough(event.target.checked)}/>{t('鼠标穿透', 'Click through')}</label>}
       </div>
-      {windows && !player && <>
+      {showDesktop && !player && <>
         <button className="dark-button lyrics-open" onClick={toggleDesktop} disabled={!count && !waiting}><MonitorUp size={17}/>
           {connected ? t('关闭悬浮窗', 'Close floating window') : waiting ? t('取消连接', 'Cancel') : t('开启悬浮窗', 'Open floating window')}
         </button>
         <p role="status">{connected ? passthrough
           ? t('鼠标会穿过小窗，取消勾选即可恢复操作。', 'Turn off click-through here to use the window controls.')
           : t('拖动卡片可移动悬浮窗。点击小窗里的「独立模式」或关闭网页，即可改用静音轮播。', 'Drag to move. Select Standalone in the window or close this page to switch to silent playback.')
-          : waiting ? t('正在连接。请允许浏览器打开本机程序和访问本地网络。', 'Connecting… Allow the browser to launch the helper and access the local network.')
-          : desktop === 'failed' ? t('未能连接。请在这台电脑上运行最新版 Start.bat，允许浏览器打开程序和访问本地网络后重试。', 'Connection failed. Run the latest Start.bat on this PC and allow the browser to open the helper and access the local network.')
-          : t(`将当前筛选的 ${count} 张卡片载入 Windows 悬浮窗。关闭网页后仍可翻页。首次使用请运行 Start.bat。`, `Load ${count} filtered cards into a Windows window that stays open after you close this page. Run Start.bat once to set it up.`)}</p>
+          : waiting ? t('正在连接 Windows 悬浮窗…', 'Connecting to the Windows floating window…')
+          : desktop === 'failed' ? (pip ? t('未连接到 Windows 悬浮窗，可以直接使用下方的画中画。', 'Could not connect. You can use picture-in-picture below.') : t('无法连接悬浮窗，仍可在网页里过卡片。', 'Could not connect. You can still review cards here.'))
+          : t(`将这 ${count} 张卡片载入已配置的 Windows 悬浮窗，关闭网页后仍可翻页。`, `Load these ${count} cards into a configured Windows floating window. You can keep reviewing after closing the page.`)}</p>
       </>}
       {pip && !connected && !waiting && <>
-        <button className="secondary lyrics-open" onClick={togglePiP}><PictureInPicture2 size={17}/>
+        <button className={showDesktop?'secondary lyrics-open':'dark-button lyrics-open'} onClick={togglePiP}><PictureInPicture2 size={17}/>
           {player ? t('关闭画中画', 'Close picture-in-picture') : t('浏览器画中画', 'Browser picture-in-picture')}
         </button>
         <p>{t('画中画需保留网页，无法调节窗口透明度。', 'Picture-in-picture requires this page to stay open and has fixed opacity.')}</p>
       </>}
-      {!windows && !pip && <p>{t('当前浏览器不支持置顶小窗，请在电脑上使用新版 Chrome 或 Edge。', 'Try a desktop browser with picture-in-picture support, such as Chrome or Edge.')}</p>}
+      {!showDesktop && !pip && <p>{t('当前浏览器不支持画中画，仍可在网页里过卡片。', 'Picture-in-picture is unavailable in this browser. You can still review cards here.')}</p>}
+      {windows && !showDesktop && !player && <button className="text-button lyrics-open" onClick={()=>setShowDesktop(true)}>
+        {t('使用已配置的 Windows 悬浮窗','Use a configured Windows floating window')}
+      </button>}
       {pipFailed && <p role="alert">{t('无法打开画中画，请在独立浏览器标签页中重试。', 'Could not open picture-in-picture. Retry in a top-level browser tab.')}</p>}
     </section>
     {player && createPortal(<>

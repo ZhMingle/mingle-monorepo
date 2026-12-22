@@ -94,6 +94,13 @@ export function createGateway(assets, visitor) {
       }
       try {
         const upstream = await fetch(target, {method:request.method,headers,body:['GET','HEAD'].includes(request.method)?undefined:request.body,redirect:'manual'});
+        // Older speech services return operator setup instructions. Keep those
+        // out of responses to already-open pages as well as the current client.
+        if (path === '/api/english/speech' && upstream.status === 503) {
+          return json({error:headers.get('x-clarity-language') === 'zh'
+            ? '自然语音暂时不可用，已有录音仍可播放。'
+            : 'Natural speech is temporarily unavailable. Saved recordings still work.'},503);
+        }
         if (statusOnly && upstream.ok) {
           const {connection} = await upstream.json();
           if (typeof connection?.available !== 'boolean') return json({error:'Connection status unavailable. / 暂时无法读取连接状态。'},502);

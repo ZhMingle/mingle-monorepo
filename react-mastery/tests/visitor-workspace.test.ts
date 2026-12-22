@@ -90,6 +90,23 @@ test('verified owner retains private data access and bridge credentials are stri
   }finally{globalThis.fetch=original;}
 });
 
+test('speech outages from older services never send operator instructions to open tabs',async t=>{
+  t.mock.method(globalThis,'fetch',async()=>Response.json({error:'Run Start.bat on your computer.'},{status:503}));
+  for(const language of ['zh','en']){
+    const response=await gateway.fetch(req('/api/english/speech',{...owner,'x-clarity-language':language},true),env);
+    assert.equal(response.status,503);
+    const {error}=await response.json();
+    assert.doesNotMatch(error,/Start\.(bat|ps1)|computer/i);
+    assert.match(error,language==='zh'?/已有录音/:/Saved recordings/);
+  }
+});
+
+test('learner interfaces must not ask users to run the local project launcher',()=>{
+  for(const file of ['src/EnglishAudioButton.tsx','src/ReviewLyrics.tsx','src/api.ts','src/CodexConnection.tsx','shared/locales/ui-zh.ts','server/english-audio.ts']){
+    assert.doesNotMatch(readFileSync(new URL('../'+file,import.meta.url),'utf8'),/\bstart\.(bat|ps1)\b/i,file);
+  }
+});
+
 test('sign-in returns to the same application without a separate workspace URL',async()=>{
   assert.equal((await gateway.fetch(req('/?workspace=1'),env)).headers.get('location'),'https://site.example.com/signin-with-chatgpt?return_to=%2F');
   assert.equal((await gateway.fetch(req('/?workspace=1',owner),env)).headers.get('location'),'https://site.example.com/');

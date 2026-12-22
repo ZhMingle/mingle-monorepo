@@ -14,9 +14,23 @@ export default function EnglishAudioButton({playback,target,label,onClick,classN
   </button>;
 }
 
-export function EnglishPlaybackNotice({playback,onRetry,onDismiss}:{playback:PlaybackState;onRetry:()=>void;onDismiss:()=>void}){
+export function EnglishPlaybackNotice({playback,onRetry,onDismiss,onBrowser}:{playback:PlaybackState;onRetry:()=>void;onDismiss:()=>void;onBrowser?:()=>void}){
   const {language}=useLanguage();const text=(cn:string,en:string)=>language==='zh'?cn:en;
   const spoken=playback.phase==='loading'?text(`正在准备语音：${playback.label}`,`Preparing audio: ${playback.label}`):playback.phase==='speaking'?text(`正在朗读：${playback.label}`,`Speaking: ${playback.label}`):playback.phase==='done'?text('朗读完成','Finished reading'):'';
-  const message=playback.phase==='ready'?text('语音已准备好，请点击播放。','Audio is ready. Tap Play to continue.'):playback.failure==='request'?playback.error??text('语音连接失败，请重试。','Speech connection failed. Please retry.'):playback.failure==='timeout'?text('语音等待超时，请重试。','Speech timed out. Please retry.'):playback.failure==='unsupported'?text('当前浏览器不支持此朗读方式。','This speech source is unavailable in your browser.'):text('音频未能播放，请重试。','Audio could not play. Please retry.');
-  return <><span className="english-audio-sr" role="status" aria-live="polite">{spoken}</span>{(playback.phase==='error'||playback.phase==='ready')&&<aside className="english-audio-notice" role={playback.phase==='error'?'alert':'status'}><span>{message}</span><button onClick={onRetry}>{playback.phase==='ready'?text('播放','Play'):text('重试','Retry')}</button><button className="english-audio-notice-close" onClick={onDismiss} aria-label={text('关闭语音提示','Dismiss speech notice')}><X size={16}/></button></aside>}</>;
+  // Service errors may contain diagnostics intended only for the operator.
+  const ready=playback.phase==='ready';
+  const message=ready?text('语音已准备好，请点击播放。','Audio is ready. Tap Play to continue.')
+    :playback.failure==='request'?text('暂时无法获取这段录音。','This recording is temporarily unavailable.')
+    :playback.failure==='timeout'?text('语音加载超时。','Audio took too long to load.')
+    :playback.failure==='unsupported'?text('当前浏览器不支持此朗读方式。','This speech source is unavailable in your browser.')
+    :text('音频未能播放，请重试。','Audio could not play. Please retry.');
+  return <>
+    <span className="english-audio-sr" role="status" aria-live="polite">{spoken}</span>
+    {(playback.phase==='error'||ready)&&<aside className="english-audio-notice" role={ready?'status':'alert'}>
+      <span>{message}</span>
+      {!ready&&onBrowser&&<button onClick={onBrowser}>{text('用浏览器朗读','Use browser voice')}</button>}
+      <button onClick={onRetry}>{ready?text('播放','Play'):text('重试','Retry')}</button>
+      <button className="english-audio-notice-close" onClick={onDismiss} aria-label={text('关闭语音提示','Dismiss speech notice')}><X size={16}/></button>
+    </aside>}
+  </>;
 }

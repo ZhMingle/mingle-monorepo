@@ -62,6 +62,31 @@ test('failed requests and stalled media report errors and allow retry',async t=>
   player.retry();await flush();media.audio.onplaying?.();media.audio.onerror?.();assert.equal(player.getState().failure,'audio');player.dispose();
 });
 
+test('switching after an outage resumes the failed example and keeps the rest of the review queue',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const media=fakeAudio(),spoken:SpeechSynthesisUtterance[]=[];
+  const synth={cancel(){},resume(){},getVoices(){return [{name:'English',lang:'en-US',voiceURI:'chosen',localService:true}];},
+    speak(item:SpeechSynthesisUtterance){spoken.push(item);}} as unknown as SpeechSynthesis;
+  let requests=0;
+  const player=createEnglishPlayback({
+    loadClip:async()=>{if(++requests>1)throw Error('Service offline');return clip;},
+    createAudio:()=>media.port,synth,createUtterance:text=>({text}) as SpeechSynthesisUtterance,onChange(){},
+  });
+  const cards=[{id:'a',term:'first',examples:[{english:'First example.'}]},{id:'b',term:'next'}] as EnglishCard[];
+  player.sequence(reviewQueue(cards,0,1,true,1,['bf_emma']),options);await flush();
+  media.audio.onplaying?.();media.audio.onended?.();t.mock.timers.tick(900);await flush();
+  assert.equal(player.getState().phase,'error');assert.equal(player.getState().index,0);
+  player.retry({engine:'browser',voice:'chosen',rate:1.1});t.mock.timers.tick(60);
+  assert.equal(spoken[0].text,'First example.');assert.equal(spoken[0].rate,1.1);
+  assert.equal(player.getState().voice,'chosen');
+  spoken[0].onstart?.({} as SpeechSynthesisEvent);spoken[0].onend?.({} as SpeechSynthesisEvent);
+  t.mock.timers.tick(900);
+  assert.equal(player.getState().cardId,'b');
+  t.mock.timers.tick(60);
+  assert.equal(spoken[1].text,'next');assert.equal(player.getState().voice,'chosen');
+  assert.equal(requests,2);player.dispose();
+});
+
 test('dispose aborts requests and prevents notifications or playback after unmount',async()=>{
   let resolve!:(value:typeof clip)=>void,created=0;const states:PlaybackState[]=[];
   const player=createEnglishPlayback({loadClip:()=>new Promise(done=>resolve=done),createAudio:()=>{created++;return fakeAudio().port;},createUtterance:()=>({}) as SpeechSynthesisUtterance,onChange:state=>states.push(state)});
