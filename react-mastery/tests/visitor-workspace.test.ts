@@ -45,6 +45,19 @@ test('packed app assets are decoded before Sites can normalize response headers'
   assert.equal((await packed.fetch(new Request('https://site.example.com/',{method:'HEAD'}),env)).body,null);
 });
 
+test('the standalone Windows player downloads without a bridge or owner account',async()=>{
+  const path='/Clarity-Float.exe';
+  const bytes=Buffer.from([77,90,0,255]);
+  const site=createGateway({[path]:{type:'application/octet-stream',encoding:'gzip',body:gzipSync(bytes).toString('base64')}},visitorWorkspace);
+  const visitors:Record<string,string>[]=[{},{'oai-authenticated-user-id':'member'},owner];
+  for(const headers of visitors){
+    const response=await site.fetch(req(path,headers),{});
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-disposition'),'attachment; filename="Clarity-Float.exe"');
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+  }
+});
+
 test('the local connector downloads unchanged as an attachment without exposing private bridge data',async()=>{
   const script=readFileSync(new URL('../public/Connect-Clarity-Codex.cmd',import.meta.url),'utf8');
   const download=createGateway({'/Connect-Clarity-Codex.cmd':{type:'application/octet-stream',encoding:'gzip',body:gzipSync(script).toString('base64')}},visitorWorkspace);

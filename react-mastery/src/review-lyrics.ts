@@ -40,6 +40,17 @@ export type FloatingFrame = {
   index: number; line: number; caption: string; action: string; playing: boolean;
   translation: boolean; zh: boolean; transparency: number; passthrough: boolean;
 };
+
+// A portable deck is a snapshot, independent of the browser's audio queue.
+// Never serialize a card or frame wholesale (notes, identifiers, click-through).
+export function portableDeck(cards: EnglishCard[], frame: FloatingFrame) {
+  const {index, line, translation, zh, transparency} = frame;
+  return JSON.stringify({
+    format: 'clarity-floating-cards-v1', cards: cards.map(floatingCard),
+    index, line, translation, zh, transparency: clampTransparency(transparency),
+  });
+}
+
 export type LyricsCommand = 'previous' | 'next' | 'toggle' | 'translate' | 'detach' | number;
 export type DesktopStatus = 'waiting' | 'connected' | 'closed' | 'failed';
 

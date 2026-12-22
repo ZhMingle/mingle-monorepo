@@ -4,6 +4,19 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True"
         ResizeMode="NoResize" SizeToContent="Height" Width="760"
         FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" Foreground="White">
+  <Window.Icon>
+    <DrawingImage>
+      <DrawingImage.Drawing>
+        <DrawingGroup>
+          <GeometryDrawing Brush="#282C26" Geometry="M18,0 H46 Q64,0 64,18 V46 Q64,64 46,64 H18 Q0,64 0,46 V18 Q0,0 18,0Z"/>
+          <GeometryDrawing Geometry="M44,20 A18,18 0 1 0 44,44">
+            <GeometryDrawing.Pen><Pen Brush="#C1F08C" Thickness="7" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen>
+          </GeometryDrawing>
+          <GeometryDrawing Brush="#C1F08C" Geometry="M41,32 A4,4 0 1 0 49,32 A4,4 0 1 0 41,32"/>
+        </DrawingGroup>
+      </DrawingImage.Drawing>
+    </DrawingImage>
+  </Window.Icon>
   <Window.Resources>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="White"/>
@@ -33,6 +46,24 @@
     </Style>
   </Window.Resources>
   <StackPanel>
+    <Border x:Name="Welcome" Visibility="Collapsed" Background="#132720" CornerRadius="16"
+            Padding="22,15,22,22" Cursor="SizeAll">
+      <StackPanel>
+        <DockPanel>
+          <Button x:Name="CloseWelcome" DockPanel.Dock="Right" Content="✕" FontSize="15"/>
+          <TextBlock x:Name="AppTitle" Foreground="#CEFA99" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        </DockPanel>
+        <TextBlock x:Name="DropTitle" Style="{StaticResource Line}" FontWeight="SemiBold" FontSize="24" Margin="0,2,0,8"/>
+        <TextBlock x:Name="DropHint" Style="{StaticResource Line}" Foreground="#D5E6DA"/>
+        <WrapPanel HorizontalAlignment="Center" Margin="0,18,0,0">
+          <Button x:Name="Paste" Background="#375647" Foreground="#CEFA99" FontWeight="SemiBold" Padding="18,9"/>
+          <Button x:Name="OpenFile" Margin="8,0,0,0"/>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+    <Border x:Name="Notice" Visibility="Collapsed" Background="#482F25" CornerRadius="8" Padding="12,8">
+      <TextBlock x:Name="Problem" TextAlignment="Center" Foreground="#FFE2C3" TextWrapping="Wrap"/>
+    </Border>
     <Border x:Name="Toolbar" Background="#FC172C25" CornerRadius="10" HorizontalAlignment="Center"
             Padding="8,4">
       <WrapPanel VerticalAlignment="Center">
@@ -42,6 +73,7 @@
         <Separator Width="1" Margin="8,6" Background="#597466" Style="{x:Null}"/>
         <Button x:Name="Translate"/>
         <Button x:Name="Standalone"/>
+        <Button x:Name="Import" Visibility="Collapsed"/>
         <TextBlock x:Name="TransparencyLabel" VerticalAlignment="Center" Margin="12,0,6,0"/>
         <Slider x:Name="Transparency" Minimum="10" Maximum="75" TickFrequency="1" IsSnapToTickEnabled="True"
                 IsMoveToPointEnabled="True" Width="98" VerticalAlignment="Center"/>

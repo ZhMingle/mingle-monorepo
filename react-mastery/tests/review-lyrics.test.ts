@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {EnglishCard} from '../shared/english.ts';
-import {floatingCard, lyricLine, lyricsSettings, openDesktopLyrics} from '../src/review-lyrics.ts';
+import {floatingCard, lyricLine, lyricsSettings, openDesktopLyrics, portableDeck} from '../src/review-lyrics.ts';
 import type {FloatingFrame} from '../src/review-lyrics.ts';
 
 test('the floating window receives only display text and retains original example indexes', () => {
@@ -15,6 +15,19 @@ test('the floating window receives only display text and retains original exampl
   assert.deepEqual(lyricLine(card, 3), lyricLine(card));
   assert.equal(lyricLine({...card, chunk: undefined}).english, card.term);
   assert.deepEqual(floatingCard({...card, id:'private', context:'source note'}), [card.chunk, ...card.examples]);
+});
+
+test('portable cards can leave the page without playback state, private fields or a local connection', () => {
+  const card = {id:'private', term:'start', meaning:'开始', sourceNote:'private',
+    examples:[{english:'Starting now.',chinese:'现在开始。', recording:'private'}]} as unknown as EnglishCard;
+  const frame: FloatingFrame = {index:1, line:1, caption:'private', action:'Pause', playing:true,
+    translation:false, zh:true, transparency:100, passthrough:true};
+  const text = portableDeck([{...card,term:'first'}, card], frame);
+  assert.deepEqual(JSON.parse(text), {
+    format:'clarity-floating-cards-v1', index:1, line:1, translation:false, zh:true, transparency:75,
+    cards:['first','start'].map(english=>[{english,chinese:'开始'}, {english:'Starting now.',chinese:'现在开始。'}]),
+  });
+  assert.equal(JSON.parse(portableDeck([card], {...frame, index:0, transparency:0})).transparency, 10);
 });
 
 test('display preferences validate both slider limits and never restore click-through', t => {

@@ -14,8 +14,8 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Threading;
 
-// Holds only this session's display text in memory. No file, account or audio access.
-public sealed class DesktopLyrics
+// Both Windows editions use the same in-memory renderer and playback timer.
+public sealed partial class DesktopLyrics
 {
     public sealed class Line { public string english, chinese; }
 
@@ -28,21 +28,19 @@ public sealed class DesktopLyrics
     }
 
     readonly Window window;
-    readonly WebSocket socket;
     readonly Slider slider;
-    readonly SemaphoreSlim sending = new SemaphoreSlim(1);
     readonly List<Line[]> cards = new List<Line[]>();
     readonly TaskCompletionSource<bool> closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
     Frame current;
     bool rendering, locked, independent;
+    Action<string> send;
 
     T Find<T>(string name) where T : class { return (T)window.FindName(name); }
 
-    public DesktopLyrics(string path, WebSocket connection)
+    DesktopLyrics(Stream markup)
     {
-        using (var file = File.OpenRead(path)) window = (Window)XamlReader.Load(file);
-        socket = connection;
+        window = (Window)XamlReader.Load(markup);
         var area = SystemParameters.WorkArea;
         window.Width = Math.Min(window.Width, area.Width - 16);
         window.Left = area.Left + (area.Width - window.Width) / 2;
@@ -54,7 +52,6 @@ public sealed class DesktopLyrics
         };
         window.Closed += (s, e) => {
             timer.Stop();
-            if (!independent && socket.State == WebSocketState.Open) socket.Abort();
             closed.TrySetResult(true);
         };
         timer.Tick += (s, e) => Advance();
@@ -66,14 +63,14 @@ public sealed class DesktopLyrics
         Find<Button>("Play").Click += (s, e) => Command("toggle");
         Find<Button>("Next").Click += (s, e) => Command("next");
         Find<Button>("Translate").Click += (s, e) => Command("translate");
-        Find<Button>("Standalone").Click += (s, e) => Send("detach");
+        Find<Button>("Standalone").Click += (s, e) => send("detach");
         Find<Button>("Dismiss").Click += (s, e) => window.Close();
         slider = Find<Slider>("Transparency");
         slider.ValueChanged += (s, e) => {
             Paint((int)slider.Value);
             if (!rendering && current != null) {
                 current.transparency = (int)slider.Value;
-                if (!independent) Send("transparency:" + current.transparency);
+                if (!independent) send("transparency:" + current.transparency);
             }
         };
     }
@@ -101,7 +98,7 @@ public sealed class DesktopLyrics
 
     void Command(string command)
     {
-        if (!independent) { Send(command); return; }
+        if (!independent) { send(command); return; }
         if (command == "toggle") timer.IsEnabled = !timer.IsEnabled;
         if (command == "translate") current.translation = !current.translation;
         if (command == "previous" || command == "next") {
@@ -178,6 +175,20 @@ public sealed class DesktopLyrics
             SetWindowLong(handle, ExtendedStyle, locked ? style | Transparent : style & ~Transparent);
             Tools(window.IsMouseOver);
         }
+    }
+
+#if !PORTABLE
+    // Only the locally registered launcher builds the web synchronization code.
+    readonly WebSocket socket;
+    readonly SemaphoreSlim sending = new SemaphoreSlim(1);
+
+    public DesktopLyrics(string path, WebSocket connection) : this(new MemoryStream(File.ReadAllBytes(path)))
+    {
+        socket = connection;
+        send = Send;
+        window.Closed += (s, e) => {
+            if (!independent && socket.State == WebSocketState.Open) socket.Abort();
+        };
     }
 
     static Task Write(WebSocket peer, string message)
@@ -274,4 +285,5 @@ public sealed class DesktopLyrics
         }));
         Dispatcher.Run();
     }
+#endif
 }

@@ -10,6 +10,18 @@
 .lyrics-heading{justify-content:space-between;font-size:16px;margin-bottom:12px}
 .lyrics-heading button{padding:5px;color:#52614e;display:flex;border-radius:6px}
 .lyrics-heading button:hover{background:#eef4e8}
+.lyrics-panel .lyrics-modes,.lyrics-panel .lyrics-export{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.lyrics-modes{background:#eef2eb;padding:4px;border-radius:10px}
+.lyrics-modes button{padding:8px 4px;color:#556650;border-radius:7px;font-size:14px}
+.lyrics-modes button[aria-pressed=true]{background:white;color:#254124;font-weight:650;box-shadow:0 1px 4px #22372120}
+.lyrics-panel .lyrics-export{gap:9px;margin-top:14px}
+.lyrics-export .secondary{display:flex;align-items:center;justify-content:center;gap:6px;margin:0;padding:9px 4px;font-size:14px}
+.lyrics-panel a.lyrics-open{text-decoration:none;box-sizing:border-box}
+.lyrics-sample[draggable=true]{margin-top:14px;cursor:grab;user-select:none;padding-bottom:9px}
+.lyrics-sample[draggable=true]>div{max-height:180px;overflow:hidden}
+.lyrics-sample[draggable=true]:active{cursor:grabbing}
+.lyrics-sample b{display:flex;align-items:center;justify-content:center;gap:5px;color:#142920;font-size:13px;margin:9px auto 0;width:fit-content;background:#f4f9e9dc;border-radius:20px;padding:4px 12px}
+.lyrics-modes+.lyrics-sample{margin-top:12px}
 .lyrics-sample{
   padding:14px 10px;border-radius:12px;overflow:hidden;
   background:linear-gradient(130deg,#b4c2a8,#758e83 60%,#cdd3ad)
