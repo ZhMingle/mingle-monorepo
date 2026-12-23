@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type {EnglishCard} from '../shared/english.ts';
-import {floatingCard, lyricLine, lyricsSettings, openDesktopLyrics, portableDeck} from '../src/review-lyrics.ts';
+import {floatingCard, lyricLine, lyricsSettings, nextFloatingLine, openDesktopLyrics, portableDeck} from '../src/review-lyrics.ts';
 import type {FloatingFrame} from '../src/review-lyrics.ts';
 
 test('the floating window receives only display text and retains original example indexes', () => {
@@ -15,6 +15,18 @@ test('the floating window receives only display text and retains original exampl
   assert.deepEqual(lyricLine(card, 3), lyricLine(card));
   assert.equal(lyricLine({...card, chunk: undefined}).english, card.term);
   assert.deepEqual(floatingCard({...card, id:'private', context:'source note'}), [card.chunk, ...card.examples]);
+});
+
+test('browser PiP cycles through valid examples and wraps within the selected cards', () => {
+  const cards = [
+    {term:'One', examples:[{english:'  '}, {english:'First sentence'}, {english:'Second sentence'}]},
+    {term:'Two', examples:[]},
+  ] as EnglishCard[];
+  assert.deepEqual(nextFloatingLine(cards, 0, 0), {index:0, line:2});
+  assert.deepEqual(nextFloatingLine(cards, 0, 2), {index:0, line:3});
+  assert.deepEqual(nextFloatingLine(cards, 0, 3), {index:1, line:0});
+  assert.deepEqual(nextFloatingLine(cards, 1, 0), {index:0, line:0});
+  assert.deepEqual(nextFloatingLine([cards[1]], 0, 0), {index:0, line:0});
 });
 
 test('portable cards can leave the page without playback state, private fields or a local connection', () => {

@@ -27,6 +27,16 @@ export function lyricLine(card: EnglishCard, exampleIndex?: number) {
   return {english: englishTitle(card), chinese: englishMeaning(card), context: ''};
 }
 
+// Keep the original example indices. The silent player can hand the current
+// card back to the review queue without changing the filtered deck.
+export function nextFloatingLine(cards: EnglishCard[], index: number, line: number) {
+  const examples = cards[index]?.examples ?? [];
+  for (let i = line; i < examples.length; i++) {
+    if (examples[i].english.trim()) return {index, line: i + 1};
+  }
+  return {index: index + 1 < cards.length ? index + 1 : 0, line: 0};
+}
+
 // Only the content needed for offline display goes to the local window.
 // Retain empty example slots so the audio player's original indexes still match.
 export function floatingCard(card: EnglishCard) {

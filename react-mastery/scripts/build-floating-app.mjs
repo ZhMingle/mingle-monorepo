@@ -8,7 +8,7 @@ import {promisify} from 'node:util';
 export async function buildFloatingApp() {
   if (process.platform !== 'win32') return;
   const framework = join(process.env.WINDIR, 'Microsoft.NET', 'Framework', 'v4.0.30319');
-  const wpf = ['WindowsBase', 'PresentationCore', 'PresentationFramework'];
+  const wpf = ['WindowsBase', 'PresentationCore', 'PresentationFramework', 'System.Speech'];
   try {
     await promisify(execFile)(join(framework, 'csc.exe'), [
       '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/codepage:65001', '/define:PORTABLE',

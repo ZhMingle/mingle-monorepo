@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewQueue} from '../src/english-review.ts';
+import {reviewFromLine,reviewQueue} from '../src/english-review.ts';
 import type {EnglishCard} from '../shared/english.ts';
 test('review repeats the chunk three times and manual mode stays on the current card',()=>{
   const cards=[{id:'a',term:'wave',chunk:{english:'on a wave of support',chinese:'在一片支持声中'}},{id:'b',term:'stem',chunk:{english:'a flower stem',chinese:'花梗'}}] as EnglishCard[];
@@ -20,5 +20,9 @@ test('each round reads the chunk and all nonempty examples before advancing, pre
     ['b','term',undefined,1,true],['b','term',undefined,2,true]
   ]);
   assert.deepEqual(queue.slice(0,6).map(item=>item.voice),['bf_emma','bf_emma','bf_emma','bm_george','bm_george','bm_george']);
+  assert.deepEqual(reviewFromLine(queue,3),queue.slice(2));
+  assert.equal(reviewFromLine(queue,2),queue);
+  assert.equal(reviewFromLine(queue,0),queue);
+  assert.equal(reviewFromLine(reviewQueue(cards,1,1,true),1)[0].text,'stem');
   const resumed=reviewQueue(cards,0,2,false,2);assert.equal(resumed.length,3);assert.ok(resumed.every(item=>item.cardId==='a'&&item.iteration===2));
 });

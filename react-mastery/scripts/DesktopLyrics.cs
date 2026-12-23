@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.WebSockets;
 using System.Runtime.InteropServices;
+using System.Speech.Synthesis;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -32,6 +33,10 @@ public sealed partial class DesktopLyrics
     readonly List<Line[]> cards = new List<Line[]>();
     readonly TaskCompletionSource<bool> closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+    readonly DispatcherTimer speechGap = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(850) };
+    SpeechSynthesizer speaker;
+    Prompt prompt;
+    bool reading, speechPaused, speechUnavailable, lineFinished;
     Frame current;
     bool rendering, locked, independent;
     Action<string> send;
@@ -52,15 +57,21 @@ public sealed partial class DesktopLyrics
         };
         window.Closed += (s, e) => {
             timer.Stop();
+            ReleaseVoice();
             closed.TrySetResult(true);
         };
         timer.Tick += (s, e) => Advance();
+        speechGap.Tick += (s, e) => {
+            speechGap.Stop();
+            if (reading && !speechPaused && lineFinished) Advance();
+        };
         Find<Border>("Plate").MouseLeftButtonDown += (s, e) => window.DragMove();
         window.MouseEnter += (s, e) => Tools(true);
         window.MouseLeave += (s, e) => Tools(false);
         Tools(false);
         Find<Button>("Previous").Click += (s, e) => Command("previous");
         Find<Button>("Play").Click += (s, e) => Command("toggle");
+        Find<Button>("Audio").Click += (s, e) => Command("audio");
         Find<Button>("Next").Click += (s, e) => Command("next");
         Find<Button>("Translate").Click += (s, e) => Command("translate");
         Find<Button>("Standalone").Click += (s, e) => send("detach");
@@ -96,15 +107,117 @@ public sealed partial class DesktopLyrics
         DrawLocal();
     }
 
+    // Local TTS reads plain English only. A completed utterance, never the
+    // five-second visual timer, controls advancement during narration.
+    void EnsureVoice()
+    {
+        if (speaker != null) return;
+        speaker = new SpeechSynthesizer();
+        string voice = null;
+        foreach (var installed in speaker.GetInstalledVoices()) {
+            if (installed.Enabled && installed.VoiceInfo.Culture.TwoLetterISOLanguageName == "en") {
+                voice = installed.VoiceInfo.Name;
+                break;
+            }
+        }
+        if (voice == null) throw new InvalidOperationException("No English voice.");
+        speaker.SelectVoice(voice);
+        speaker.SpeakCompleted += SpeechCompleted;
+    }
+
+    void SpeechCompleted(object sender, SpeakCompletedEventArgs e)
+    {
+        window.Dispatcher.BeginInvoke(new Action(() => {
+            // Cancelling a previous line can finish after a new one started.
+            if (prompt == null || e.Prompt != prompt || !reading) return;
+            prompt = null;
+            if (e.Error != null || e.Cancelled) { VoiceFailed(); return; }
+            lineFinished = true;
+            if (!speechPaused) speechGap.Start();
+        }));
+    }
+
+    void ReleaseVoice()
+    {
+        speechGap.Stop();
+        prompt = null;
+        lineFinished = speechPaused = reading = false;
+        if (speaker == null) return;
+        speaker.SpeakCompleted -= SpeechCompleted;
+        try {
+            if (speaker.State == SynthesizerState.Paused) speaker.Resume();
+            speaker.SpeakAsyncCancelAll();
+        } catch (InvalidOperationException) { }
+        speaker.Dispose();
+        speaker = null;
+    }
+
+    void VoiceFailed()
+    {
+        ReleaseVoice();
+        speechUnavailable = true;
+        timer.Stop();
+        DrawLocal();
+    }
+
+    void SpeakLine()
+    {
+        lineFinished = false;
+        if (!reading || speechPaused) return;
+        try {
+            EnsureVoice();
+            prompt = speaker.SpeakAsync(cards[current.index][current.line].english);
+        } catch (Exception) { VoiceFailed(); }
+    }
+
+    void ToggleSpeechPause()
+    {
+        try {
+            speechPaused = !speechPaused;
+            if (speechPaused) {
+                speechGap.Stop();
+                if (prompt != null) speaker.Pause();
+            } else {
+                if (speaker.State == SynthesizerState.Paused) speaker.Resume();
+                if (lineFinished) speechGap.Start();
+                else if (prompt == null) SpeakLine();
+            }
+        } catch (Exception) { VoiceFailed(); }
+    }
+
     void Command(string command)
     {
         if (!independent) { send(command); return; }
-        if (command == "toggle") timer.IsEnabled = !timer.IsEnabled;
+        if (command == "audio") {
+            speechUnavailable = false;
+            if (reading) {
+                bool playing = !speechPaused;
+                ReleaseVoice();
+                timer.IsEnabled = playing;
+            } else {
+                timer.Stop();
+                reading = true;
+                SpeakLine();
+            }
+        }
+        if (command == "toggle") {
+            if (reading) ToggleSpeechPause();
+            else { speechUnavailable = false; timer.IsEnabled = !timer.IsEnabled; }
+        }
         if (command == "translate") current.translation = !current.translation;
         if (command == "previous" || command == "next") {
             current.index = Math.Max(0, Math.Min(cards.Count - 1, current.index + (command == "next" ? 1 : -1)));
             current.line = 0;
             if (timer.IsEnabled) { timer.Stop(); timer.Start(); }
+            if (reading) {
+                speechGap.Stop();
+                prompt = null;
+                try {
+                    if (speaker.State == SynthesizerState.Paused) speaker.Resume();
+                    speaker.SpeakAsyncCancelAll();
+                    SpeakLine();
+                } catch (Exception) { VoiceFailed(); }
+            }
         }
         DrawLocal();
     }
@@ -118,15 +231,25 @@ public sealed partial class DesktopLyrics
             current.index = (current.index + 1) % cards.Count;
             current.line = 0;
         }
+        if (reading) SpeakLine();
         DrawLocal();
     }
 
     void DrawLocal()
     {
+        bool playing = reading ? !speechPaused : timer.IsEnabled;
+        string status = speechUnavailable ? (current.zh ? "无法朗读，请检查英语语音和音频设备" : "Check English voices and audio output")
+            : !playing ? (current.zh ? "已暂停" : "Paused")
+            : reading ? (current.zh ? "正在朗读" : "Reading aloud") : (current.zh ? "静音轮播" : "Silent playback");
         current.caption = (current.index + 1) + " / " + cards.Count + "  ·  "
             + (current.line > 0 ? cards[current.index][0].english + "  ·  " : "")
-            + (current.zh ? "独立模式" : "Standalone");
-        current.action = timer.IsEnabled ? (current.zh ? "暂停" : "Pause") : (current.zh ? "自动轮播" : "Auto-play");
+            + status;
+        current.action = playing ? (current.zh ? "暂停" : "Pause") : (current.zh ? "继续" : "Resume");
+        var audio = Find<Button>("Audio");
+        audio.Visibility = Visibility.Visible;
+        audio.Content = reading ? (current.zh ? "静音" : "Mute") : (current.zh ? "朗读" : "Read aloud");
+        audio.ToolTip = reading ? (current.zh ? "停止朗读，改为静音轮播" : "Switch to silent playback")
+            : (current.zh ? "从当前句开始连续朗读英文" : "Read aloud from the current line");
         Render(current);
     }
 
@@ -159,7 +282,7 @@ public sealed partial class DesktopLyrics
         var standalone = Find<Button>("Standalone");
         standalone.Visibility = independent ? Visibility.Collapsed : Visibility.Visible;
         standalone.Content = frame.zh ? "独立模式" : "Standalone";
-        standalone.ToolTip = frame.zh ? "断开网页，使用静音轮播" : "Disconnect and use silent playback";
+        standalone.ToolTip = frame.zh ? "断开网页，改用独立播放" : "Disconnect and play independently";
         Find<Button>("Dismiss").ToolTip = frame.zh ? "关闭悬浮窗" : "Close floating window";
         Find<TextBlock>("TransparencyLabel").Text = frame.zh ? "整体透明度" : "Transparency";
         if (!slider.IsMouseCaptureWithin) {

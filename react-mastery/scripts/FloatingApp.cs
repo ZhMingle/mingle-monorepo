@@ -12,7 +12,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clarity Floating Cards")]
 [assembly: System.Reflection.AssemblyProduct("Clarity")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 // Portable build. The only inputs are text the user drops or pastes, or a
 // selected local deck. Never read the clipboard on launch or watch for changes.
@@ -154,6 +154,8 @@ public sealed partial class DesktopLyrics
         var deck = ReadDeck(text);
         if (deck == null) { Invalid(); return; }
         HideNotice();
+        ReleaseVoice();
+        speechUnavailable = false;
         cards.Clear();
         cards.AddRange(deck.cards);
         current = new Frame {

@@ -6,7 +6,7 @@ import type {EnglishCard} from '../shared/english.ts';
 import type {PlaybackState,SpeechSelection} from './english-playback.ts';
 import {playbackKey} from './english-playback.ts';
 import {britishSpeechVoices} from '../shared/english-audio.ts';
-import {reviewQueue,reviewSettings} from './english-review.ts';
+import {reviewFromLine,reviewQueue,reviewSettings} from './english-review.ts';
 import NotebookDialog from './NotebookDialog.tsx';
 import EnglishAudioButton from './EnglishAudioButton.tsx';
 import useFloatingWindow from './ReviewLyrics.tsx';
@@ -26,7 +26,11 @@ export default function useEnglishReview({visible,numbers,initialId,playback,fee
   const active=current&&['loading','speaking','done'].includes(playback.phase);
   const completedNow=current&&playback.phase==='done'&&playback.iterationComplete!==false?playback.iteration!:completed;
   const end=completedNow>=preferences.repetitions;
-  function start(position=index,options=preferences,firstRepeat=1){setIndex(position);setCompleted(firstRepeat-1);setPaused(false);setRevealed(false);onSequence(reviewQueue(cards,position,options.repetitions,options.automatic,firstRepeat,neural&&options.britishRotation?britishSpeechVoices:[]));}
+  function start(position=index,options=preferences,firstRepeat=1,line=0){
+    setIndex(position);setCompleted(firstRepeat-1);setPaused(false);setRevealed(false);
+    const queue=reviewQueue(cards,position,options.repetitions,options.automatic,firstRepeat,neural&&options.britishRotation?britishSpeechVoices:[]);
+    onSequence(reviewFromLine(queue,line));
+  }
   useEffect(()=>{
     if(!deck||playback.iteration===undefined)return;
     const position=cards.findIndex(card=>card.id===playback.cardId);if(position<0)return;
@@ -48,19 +52,19 @@ export default function useEnglishReview({visible,numbers,initialId,playback,fee
     :end?text('本张已读完','Complete')
     :text(`第 ${playback.iteration??1} / ${preferences.repetitions} 遍`,`Reading ${playback.iteration??1} / ${preferences.repetitions}`);
   const floating=useFloatingWindow({
-    cards,index,exampleIndex,status,preferBrowser,playing:active,onToggle:toggle,onMove:position=>start(position),
+    cards,index,exampleIndex,status,preferBrowser,reviewOpen,playing:active,onToggle:toggle,onMove:position=>start(position),onBrowse:setIndex,
     automatic:preferences.automatic,onAutomatic:automatic=>configure({automatic}),
     action:active?text('暂停','Pause'):end?text('重读','Replay'):text('播放','Play'),
   });
-  const running=reviewOpen||floating.active;
-  const keepDeck=running||floating.waiting;
+  const running=reviewOpen||floating.reading;
+  const keepDeck=reviewOpen||floating.active||floating.waiting;
   useEffect(()=>{
     if(keepDeck&&!deck&&cards.length){setDeck(cards);setIndex(index);}
     if(!keepDeck&&deck){setDeck(null);setPaused(false);setCompleted(0);}
   },[keepDeck]);
   useEffect(()=>{
     if(!running||!cards.length)return;
-    start();
+    start(index,preferences,1,floating.firstLine);
     return onStop;
   },[running]);
   const onExit=()=>setReviewOpen(false);
