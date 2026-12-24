@@ -27,16 +27,6 @@ export function lyricLine(card: EnglishCard, exampleIndex?: number) {
   return {english: englishTitle(card), chinese: englishMeaning(card), context: ''};
 }
 
-// Keep the original example indices. The silent player can hand the current
-// card back to the review queue without changing the filtered deck.
-export function nextFloatingLine(cards: EnglishCard[], index: number, line: number) {
-  const examples = cards[index]?.examples ?? [];
-  for (let i = line; i < examples.length; i++) {
-    if (examples[i].english.trim()) return {index, line: i + 1};
-  }
-  return {index: index + 1 < cards.length ? index + 1 : 0, line: 0};
-}
-
 // Only the content needed for offline display goes to the local window.
 // Retain empty example slots so the audio player's original indexes still match.
 export function floatingCard(card: EnglishCard) {
@@ -62,6 +52,17 @@ export function portableDeck(cards: EnglishCard[], frame: FloatingFrame) {
 }
 
 export type LyricsCommand = 'previous' | 'next' | 'toggle' | 'translate' | 'detach' | number;
+export function reviewShortcut(event: KeyboardEvent): LyricsCommand | undefined {
+  if (event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const target = event.target as HTMLElement | null;
+  if (target?.isContentEditable || target?.closest?.('input,textarea,select,a,[role="textbox"],[role="slider"]')) return;
+  if (event.key === 'ArrowLeft') return 'previous';
+  if (event.key === 'ArrowRight') return 'next';
+  if (event.key === 'Enter' && !event.repeat) {
+    if (target?.closest?.('button') && !target.closest('.lyrics-trigger,.lyrics-playback')) return;
+    return 'toggle';
+  }
+}
 export type DesktopStatus = 'waiting' | 'connected' | 'closed' | 'failed';
 
 // The URI goes to Windows. Only the first half goes into the loopback URL.

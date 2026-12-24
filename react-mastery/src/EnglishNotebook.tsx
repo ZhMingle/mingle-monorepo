@@ -12,6 +12,7 @@ import {britishSpeechVoices,speechVoices,validSpeechVoice,type SpeechVoice} from
 import EnglishCardDetail from './EnglishCardDetail.tsx';
 import EnglishCardWall from './EnglishCardWall.tsx';
 import useEnglishReview from './EnglishReview.tsx';
+import {reviewScope} from './english-review.ts';
 import {reviewSettings} from './english-review.ts';
 import {createReviewAudioCache} from './english-review-audio.ts';
 import EnglishImageInput from './EnglishImageInput.tsx';
@@ -208,8 +209,8 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
   }
   const playbackFeedback=<EnglishPlaybackNotice playback={playback} onRetry={()=>player.current?.retry()} onDismiss={resetPlayback}
     onBrowser={speechEngine==='neural'&&browserSpeech&&playback.part!=='reminder'?continueInBrowser:undefined}/>;
-  const {dialog,reviewOpen,enterReview,running,floatingButton}=useEnglishReview({
-    visible,numbers:displayNumbers,initialId:active?.id??'',playback,feedback:playbackFeedback,
+  const {dialog,reviewOpen,enterReview,chooseReviewCard,running,floatingButton}=useEnglishReview({
+    visible,numbers:displayNumbers,initialId:active?.id??'',scope:reviewScope(tab,filter),playback,feedback:playbackFeedback,
     neural:speechEngine==='neural',preferBrowser:member,onSequence:reviewSequence,onStop:resetPlayback,
   });
   reviewing.current=running;
@@ -250,7 +251,7 @@ export default function EnglishNotebook({member=false}:{member?:boolean}){
       <aside className="english-card-list" aria-label={text('已保存的英语卡片','Saved English cards')}>
         <label className="english-filter"><Search size={16}/><input value={filter} onChange={e=>changeFilter(e.target.value)} placeholder={text('搜索已存的卡片','Search saved cards')} aria-label={text('搜索已存的卡片','Search saved cards')}/></label>
         <div className="english-tabs" role="group" aria-label={text('筛选卡片','Filter cards')}>{(['all','word','expression','favorite'] as const).map(id=><button key={id} aria-pressed={tab===id} className={tab===id?'active':''} onClick={()=>changeTab(id)}>{({all:text('全部','All'),word:text('单词','Words'),expression:text('表达','Phrases'),favorite:text('收藏','Starred')})[id]}</button>)}</div>
-        <div className="english-card-scroll" ref={cardList}>{loading?<p role="status" className="english-list-empty">{text('正在读取卡片…','Loading cards…')}</p>:visible.length?visible.map(card=><button className={`english-card-item ${active?.id===card.id?'active':''}`} key={card.id} aria-pressed={active?.id===card.id} onClick={()=>{if(playback.part==='reminder')resetPlayback();setSelected(card.id);setSearchSelected(card.id);}}><span><strong lang="en">{displayNumbers.get(card.id)} · {englishTitle(card)}</strong>{card.favorite&&<Star size={14} fill="currentColor"/>}</span><p>{englishMeaning(card)}</p><small>{card.partOfSpeech??(card.kind==='word'?text('词汇语块','Vocabulary chunk'):text('表达语块','Expression chunk'))} · {new Date(card.createdAt).toLocaleDateString(zh?'zh-CN':'en-NZ',{month:'short',day:'numeric'})}</small></button>):<p className="english-list-empty">{cards.length?text('没有符合筛选条件的卡片。','No matching cards.'):text('查过的词和表达会自动出现在这里。','Your words and expressions will appear here.')}</p>}</div>
+        <div className="english-card-scroll" ref={cardList}>{loading?<p role="status" className="english-list-empty">{text('正在读取卡片…','Loading cards…')}</p>:visible.length?visible.map(card=><button className={`english-card-item ${active?.id===card.id?'active':''}`} key={card.id} aria-pressed={active?.id===card.id} onClick={()=>{if(playback.part==='reminder')resetPlayback();chooseReviewCard(card.id);setSelected(card.id);setSearchSelected(card.id);}}><span><strong lang="en">{displayNumbers.get(card.id)} · {englishTitle(card)}</strong>{card.favorite&&<Star size={14} fill="currentColor"/>}</span><p>{englishMeaning(card)}</p><small>{card.partOfSpeech??(card.kind==='word'?text('词汇语块','Vocabulary chunk'):text('表达语块','Expression chunk'))} · {new Date(card.createdAt).toLocaleDateString(zh?'zh-CN':'en-NZ',{month:'short',day:'numeric'})}</small></button>):<p className="english-list-empty">{cards.length?text('没有符合筛选条件的卡片。','No matching cards.'):text('查过的词和表达会自动出现在这里。','Your words and expressions will appear here.')}</p>}</div>
       </aside>
       {active?<EnglishCardDetail key={active.id} playback={playback} card={active} number={displayNumbers.get(active.id)} editing={editing} working={working} onFavorite={card=>void favorite(card)} onRemove={card=>void remove(card)} onSpeak={readCard} onLookup={term=>void lookup(term,false,false)}/>:<div className="english-welcome"><span className="english-welcome-icon"><BookOpen size={32}/></span><span className="english-kicker">YOUR EVERYDAY WORDS</span><h2>{text('从今天遇到的那个词开始。','Start with a word from your day.')}</h2><p>{text('不必一次学很多。把看过却不会用的表达留在这里，下次遇到，就熟悉一点。','You don’t need a long word list. Save an expression you want to use, and get a little more familiar with it.')}</p><div>{['figure out','I’m down','take your time'].map(term=><button key={term} disabled={working} onClick={()=>void lookup(term,false,false)}>{term}<ArrowUpRight size={14}/></button>)}</div><small>{text('每张卡片：简短意思 · 使用场景 · 例句 · 一个易错点','Each card: meaning · usage · examples · one common pitfall')}</small></div>}
     </div>

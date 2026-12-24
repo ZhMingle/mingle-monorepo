@@ -3,6 +3,44 @@ import type {EnglishCard} from '../shared/english.ts';
 import {playbackKey} from './english-playback.ts';
 import type {SpeechSelection} from './english-playback.ts';
 
+const positionKey = 'clarity.englishReview.positions.v1';
+type Bookmark = {scope: string; id: string; line: number};
+
+// Keep search text out of local storage. A position only applies if the card
+// still belongs to this view, even when the notebook has been reordered.
+export function reviewScope(tab: string, filter: string) {
+  const query = filter.trim().toLowerCase();
+  if (!query) return tab;
+  let hash = 0;
+  for (const c of query) hash = (Math.imul(hash, 31) + c.codePointAt(0)!) >>> 0;
+  return tab + '/' + hash.toString(36);
+}
+
+function bookmarks(): Bookmark[] {
+  try {
+    const entries = JSON.parse(localStorage.getItem(positionKey) ?? '[]');
+    if (Array.isArray(entries)) return entries.filter(entry =>
+      typeof entry?.scope === 'string' && typeof entry.id === 'string' && Number.isSafeInteger(entry.line) && entry.line >= 0);
+  } catch { /* Storage can be unavailable. */ }
+  return [];
+}
+
+export function saveReviewPosition(scope: string, id: string, line: number) {
+  if (!id || !Number.isSafeInteger(line) || line < 0) return;
+  const recent = bookmarks().filter(item => item.scope !== scope);
+  try { localStorage.setItem(positionKey, JSON.stringify([{scope, id, line}, ...recent.slice(0, 31)])); }
+  catch { /* Private browsing or storage quota */ }
+}
+
+export function reviewPosition(scope: string, cards: EnglishCard[]) {
+  const saved = bookmarks().find(item => item.scope === scope);
+  if (!saved) return;
+  const index = cards.findIndex(card => card.id === saved.id);
+  if (index < 0) return;
+  const line = cards[index].examples?.[saved.line - 1]?.english.trim() ? saved.line : 0;
+  return {index, line};
+}
+
 export function reviewFromLine(queue: SpeechSelection[], line: number) {
   if (!line) return queue;
   const start = queue.findIndex(item => item.cardId === queue[0].cardId && item.iteration === queue[0].iteration

@@ -1,7 +1,24 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewFromLine,reviewQueue} from '../src/english-review.ts';
+import {reviewFromLine,reviewQueue,reviewPosition,reviewScope,saveReviewPosition} from '../src/english-review.ts';
 import type {EnglishCard} from '../shared/english.ts';
+test('positions follow card identity across reorder and remain isolated by view and search',t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  let value='{';
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:()=>value,setItem:(_:string,v:string)=>{value=v;}}});
+  t.after(()=>{if(original)Object.defineProperty(globalThis,'localStorage',original);else Reflect.deleteProperty(globalThis,'localStorage');});
+  const cards=[{id:'a',term:'One',examples:[]},{id:'b',term:'Two',examples:[{english:'Sentence.'}]}] as EnglishCard[];
+  assert.equal(reviewPosition('all',cards),undefined);
+  saveReviewPosition('all','b',1);
+  saveReviewPosition(reviewScope('all',' private '),'a',0);
+  assert.equal(reviewPosition('favorite',cards),undefined);
+  assert.deepEqual(reviewPosition(reviewScope('all','PRIVATE'),cards),{index:0,line:0});
+  assert.deepEqual(reviewPosition('all',cards.slice().reverse()),{index:0,line:1});
+  assert.equal(reviewPosition('all',cards.slice(0,1)),undefined);
+  cards[1].examples=[];
+  assert.deepEqual(reviewPosition('all',cards),{index:1,line:0});
+  assert.doesNotMatch(value,/private|Two|Sentence/);
+});
 test('review repeats the chunk three times and manual mode stays on the current card',()=>{
   const cards=[{id:'a',term:'wave',chunk:{english:'on a wave of support',chinese:'在一片支持声中'}},{id:'b',term:'stem',chunk:{english:'a flower stem',chinese:'花梗'}}] as EnglishCard[];
   const manual=reviewQueue(cards,0,3,false);assert.equal(manual.length,3);assert.deepEqual(manual.map(item=>item.iteration),[1,2,3]);assert.ok(manual.every(item=>item.cardId==='a'&&item.text==='on a wave of support'));

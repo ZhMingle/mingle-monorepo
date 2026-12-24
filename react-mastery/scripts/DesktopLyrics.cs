@@ -12,10 +12,11 @@ using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Threading;
 
-// Both Windows editions use the same in-memory renderer and playback timer.
+// Both Windows editions share the renderer and offline English speaker.
 public sealed partial class DesktopLyrics
 {
     public sealed class Line { public string english, chinese; }
@@ -32,7 +33,6 @@ public sealed partial class DesktopLyrics
     readonly Slider slider;
     readonly List<Line[]> cards = new List<Line[]>();
     readonly TaskCompletionSource<bool> closed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-    readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
     readonly DispatcherTimer speechGap = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(850) };
     SpeechSynthesizer speaker;
     Prompt prompt;
@@ -56,11 +56,14 @@ public sealed partial class DesktopLyrics
             if (window.Top < area.Top && window.Top + e.NewSize.Height > area.Top) window.Top = area.Top;
         };
         window.Closed += (s, e) => {
-            timer.Stop();
+
             ReleaseVoice();
             closed.TrySetResult(true);
         };
-        timer.Tick += (s, e) => Advance();
+        window.PreviewKeyDown += (s, e) => {
+            if (current == null || Keyboard.Modifiers != ModifierKeys.None) return;
+            e.Handled = Shortcut(e.Key, e.IsRepeat);
+        };
         speechGap.Tick += (s, e) => {
             speechGap.Stop();
             if (reading && !speechPaused && lineFinished) Advance();
@@ -71,7 +74,6 @@ public sealed partial class DesktopLyrics
         Tools(false);
         Find<Button>("Previous").Click += (s, e) => Command("previous");
         Find<Button>("Play").Click += (s, e) => Command("toggle");
-        Find<Button>("Audio").Click += (s, e) => Command("audio");
         Find<Button>("Next").Click += (s, e) => Command("next");
         Find<Button>("Translate").Click += (s, e) => Command("translate");
         Find<Button>("Standalone").Click += (s, e) => send("detach");
@@ -84,6 +86,15 @@ public sealed partial class DesktopLyrics
                 if (!independent) send("transparency:" + current.transparency);
             }
         };
+    }
+
+    bool Shortcut(Key key, bool repeat)
+    {
+        if (key == Key.Left) Command("previous");
+        else if (key == Key.Right) Command("next");
+        else if (key == Key.Return) { if (!repeat) Command("toggle"); }
+        else return false;
+        return true;
     }
 
     void Tools(bool visible)
@@ -103,12 +114,19 @@ public sealed partial class DesktopLyrics
         // The web controls can no longer unlock the window.
         independent = true;
         current.passthrough = false;
-        timer.IsEnabled = current.playing;
+        StartNarration(current.playing);
+    }
+
+    void StartNarration(bool play)
+    {
+        reading = true;
+        speechUnavailable = false;
+        speechPaused = !play;
+        if (play) SpeakLine();
         DrawLocal();
     }
 
-    // Local TTS reads plain English only. A completed utterance, never the
-    // five-second visual timer, controls advancement during narration.
+    // Only a completed utterance advances the display.
     void EnsureVoice()
     {
         if (speaker != null) return;
@@ -156,7 +174,6 @@ public sealed partial class DesktopLyrics
     {
         ReleaseVoice();
         speechUnavailable = true;
-        timer.Stop();
         DrawLocal();
     }
 
@@ -178,7 +195,7 @@ public sealed partial class DesktopLyrics
                 speechGap.Stop();
                 if (prompt != null) speaker.Pause();
             } else {
-                if (speaker.State == SynthesizerState.Paused) speaker.Resume();
+                if (speaker != null && speaker.State == SynthesizerState.Paused) speaker.Resume();
                 if (lineFinished) speechGap.Start();
                 else if (prompt == null) SpeakLine();
             }
@@ -188,33 +205,23 @@ public sealed partial class DesktopLyrics
     void Command(string command)
     {
         if (!independent) { send(command); return; }
-        if (command == "audio") {
-            speechUnavailable = false;
-            if (reading) {
-                bool playing = !speechPaused;
-                ReleaseVoice();
-                timer.IsEnabled = playing;
-            } else {
-                timer.Stop();
-                reading = true;
-                SpeakLine();
-            }
-        }
+        if ((command == "previous" && current.index == 0) || (command == "next" && current.index == cards.Count - 1)) return;
         if (command == "toggle") {
             if (reading) ToggleSpeechPause();
-            else { speechUnavailable = false; timer.IsEnabled = !timer.IsEnabled; }
+            else StartNarration(true);
         }
         if (command == "translate") current.translation = !current.translation;
-        if (command == "previous" || command == "next") {
-            current.index = Math.Max(0, Math.Min(cards.Count - 1, current.index + (command == "next" ? 1 : -1)));
+        if (command == "previous" || command == "next" || command == "first") {
+            current.index = command == "first" ? 0 : Math.Max(0, Math.Min(cards.Count - 1, current.index + (command == "next" ? 1 : -1)));
             current.line = 0;
-            if (timer.IsEnabled) { timer.Stop(); timer.Start(); }
             if (reading) {
                 speechGap.Stop();
                 prompt = null;
                 try {
-                    if (speaker.State == SynthesizerState.Paused) speaker.Resume();
-                    speaker.SpeakAsyncCancelAll();
+                    if (speaker != null) {
+                        if (speaker.State == SynthesizerState.Paused) speaker.Resume();
+                        speaker.SpeakAsyncCancelAll();
+                    }
                     SpeakLine();
                 } catch (Exception) { VoiceFailed(); }
             }
@@ -237,20 +244,18 @@ public sealed partial class DesktopLyrics
 
     void DrawLocal()
     {
-        bool playing = reading ? !speechPaused : timer.IsEnabled;
+        bool playing = reading && !speechPaused;
         string status = speechUnavailable ? (current.zh ? "无法朗读，请检查英语语音和音频设备" : "Check English voices and audio output")
             : !playing ? (current.zh ? "已暂停" : "Paused")
-            : reading ? (current.zh ? "正在朗读" : "Reading aloud") : (current.zh ? "静音轮播" : "Silent playback");
+            : (current.zh ? "正在朗读" : "Reading aloud");
         current.caption = (current.index + 1) + " / " + cards.Count + "  ·  "
             + (current.line > 0 ? cards[current.index][0].english + "  ·  " : "")
             + status;
         current.action = playing ? (current.zh ? "暂停" : "Pause") : (current.zh ? "继续" : "Resume");
-        var audio = Find<Button>("Audio");
-        audio.Visibility = Visibility.Visible;
-        audio.Content = reading ? (current.zh ? "静音" : "Mute") : (current.zh ? "朗读" : "Read aloud");
-        audio.ToolTip = reading ? (current.zh ? "停止朗读，改为静音轮播" : "Switch to silent playback")
-            : (current.zh ? "从当前句开始连续朗读英文" : "Read aloud from the current line");
         Render(current);
+#if PORTABLE
+        SavePosition();
+#endif
     }
 
     const int ExtendedStyle = -20, Transparent = 0x20;

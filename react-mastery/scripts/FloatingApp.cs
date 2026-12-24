@@ -12,10 +12,9 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("Clarity Floating Cards")]
 [assembly: System.Reflection.AssemblyProduct("Clarity")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
-// Portable build. The only inputs are text the user drops or pastes, or a
-// selected local deck. Never read the clipboard on launch or watch for changes.
+// Portable build. Restore only the saved local session, never the clipboard.
 public sealed partial class DesktopLyrics
 {
     const int MaxBytes = 16 * 1024 * 1024;
@@ -36,7 +35,9 @@ public sealed partial class DesktopLyrics
         var app = new Application();
         using (var markup = typeof(DesktopLyrics).Assembly.GetManifestResourceStream("DesktopLyrics.xaml")) {
             var player = new DesktopLyrics(markup);
+            player.storagePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clarity", "FloatingCards");
             player.SetupPortable();
+            player.window.Loaded += (s, e) => player.RestoreSession();
             app.Run(player.window);
         }
     }
@@ -51,8 +52,8 @@ public sealed partial class DesktopLyrics
         Find<TextBlock>("AppTitle").Text = window.Title;
         Find<TextBlock>("DropTitle").Text = Chinese ? "把卡片拖到这里" : "Drop cards here";
         Find<TextBlock>("DropHint").Text = Chinese
-            ? "在 Clarity 的「英语积累 → 悬浮窗」中拖动卡片预览，或复制后粘贴。"
-            : "Drag the preview from the floating window menu in Clarity, or copy and paste your cards.";
+            ? "从「悬浮窗 ▾ → Windows 透明窗」拖入卡片后自动朗读。本机会记住上次的卡组和进度。"
+            : "Drag cards from the Windows app tab to start reading. This device remembers the latest deck and position.";
         Find<Button>("CloseWelcome").Click += (s, e) => window.Close();
         Find<Button>("Paste").Content = Chinese ? "粘贴卡片   Ctrl + V" : "Paste cards   Ctrl + V";
         Find<Button>("Paste").Click += (s, e) => Paste();
@@ -63,6 +64,8 @@ public sealed partial class DesktopLyrics
         var import = Find<Button>("Import");
         import.Visibility = Visibility.Visible;
         import.Click += (s, e) => PickFile();
+        var more = Find<Button>("More");
+        more.Click += (s, e) => { more.ContextMenu.PlacementTarget = more; more.ContextMenu.IsOpen = true; };
         window.PreviewKeyDown += (s, e) => {
             if (Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.V) { e.Handled = true; Paste(); }
         };
@@ -83,6 +86,7 @@ public sealed partial class DesktopLyrics
             } catch (ExternalException) { Invalid(); }
         };
         noticeTimer.Tick += (s, e) => HideNotice();
+        window.Closing += (s, e) => SavePosition();
         window.Closed += (s, e) => noticeTimer.Stop();
     }
 
@@ -94,9 +98,14 @@ public sealed partial class DesktopLyrics
 
     void Invalid()
     {
-        Find<TextBlock>("Problem").Text = Chinese
+        Notice(Chinese
             ? "无法载入。请从「悬浮窗」重新拖入或复制卡片，或打开导出的卡片文件（最大 16 MB）。"
-            : "Could not load cards. Drag or copy them from Clarity, or open an exported card file (up to 16 MB).";
+            : "Could not load cards. Drag or copy them from Clarity, or open an exported card file (up to 16 MB).");
+    }
+
+    void Notice(string message)
+    {
+        Find<TextBlock>("Problem").Text = message;
         Find<Border>("Notice").Visibility = Visibility.Visible;
         noticeTimer.Stop();
         noticeTimer.Start();
@@ -149,13 +158,16 @@ public sealed partial class DesktopLyrics
         return deck;
     }
 
-    void LoadDeck(string text)
+    void LoadDeck(string text) { ImportDeck(text, false); }
+
+    void ImportDeck(string text, bool reopening)
     {
         var deck = ReadDeck(text);
         if (deck == null) { Invalid(); return; }
         HideNotice();
+        SavePosition();
         ReleaseVoice();
-        speechUnavailable = false;
+        RestorePosition(deck, text, reopening);
         cards.Clear();
         cards.AddRange(deck.cards);
         current = new Frame {
@@ -167,8 +179,7 @@ public sealed partial class DesktopLyrics
         Find<Border>("Plate").Visibility = Visibility.Visible;
         Find<Button>("Import").Content = Chinese ? "打开" : "Open";
         Find<Button>("Import").ToolTip = Chinese ? "打开卡片文件，也可拖入或粘贴新卡片" : "Open a file, drag or paste new cards";
-        timer.Stop();
-        timer.Start();
-        DrawLocal();
+        MoreActions();
+        StartNarration(window.IsVisible);
     }
 }

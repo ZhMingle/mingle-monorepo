@@ -70,7 +70,7 @@
         <Button x:Name="Previous"/>
         <Button x:Name="Play" Foreground="#CEFA99" FontWeight="SemiBold" MinWidth="66"/>
         <Button x:Name="Next"/>
-        <Button x:Name="Audio" Visibility="Collapsed" Foreground="#CEFA99" FontWeight="SemiBold"/>
+        <Button x:Name="More" Visibility="Collapsed" Content="•••"/>
         <Separator Width="1" Margin="8,6" Background="#597466" Style="{x:Null}"/>
         <Button x:Name="Translate"/>
         <Button x:Name="Standalone"/>

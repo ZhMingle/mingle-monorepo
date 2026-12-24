@@ -27,7 +27,7 @@ if (Test-Path -LiteralPath 'data/cloud-bridge.json') {
 $bundledNode = Join-Path $env:USERPROFILE '.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe'
 $nodePath = if (Test-Path -LiteralPath $bundledNode) { $bundledNode } else { (Get-Command node.exe -ErrorAction Stop).Source }
 $buildInputs = @('src', 'shared', 'scripts/build-sandbox.mjs', 'scripts/build-browser-assets.mjs', 'scripts/build-ocr.mjs', 'index.html', 'package.json', 'pnpm-lock.yaml', 'tsconfig.json', 'vite.config.ts',
-    'scripts/build-floating-app.mjs', 'scripts/DesktopLyrics.cs', 'scripts/DesktopLyrics.xaml', 'scripts/FloatingApp.cs')
+    'scripts/build-floating-app.mjs', 'scripts/DesktopLyrics.cs', 'scripts/DesktopLyrics.xaml', 'scripts/FloatingApp.cs', 'scripts/FloatingProgress.cs')
 $newestInput = Get-ChildItem -LiteralPath $buildInputs -Recurse -File | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
 $entry = Get-Item -LiteralPath 'dist/index.html' -ErrorAction SilentlyContinue
 if (!$entry -or $newestInput.LastWriteTimeUtc -gt $entry.LastWriteTimeUtc) {
